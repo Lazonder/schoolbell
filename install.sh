@@ -63,7 +63,7 @@ apt-get install -y \
   logrotate \
   ffmpeg \
   alsa-utils \
-  libasound2
+  libasound2t64
 
 echo "== 1b) OS timezone =="
 # The schoolbell runs on local time. The application no longer carries
