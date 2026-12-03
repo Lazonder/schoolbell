@@ -125,6 +125,17 @@ chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}/data" "${APP_DIR}/static/geluiden
 chown root:"${APP_USER}" "${CONFIG_DIR}"
 chmod 2775 "${CONFIG_DIR}"
 
+# The services must be able to use the sound card even when nobody is
+# logged in. On Raspberry Pi OS the default user is already in the
+# 'audio' group. On Ubuntu desktop (e.g. an old laptop) it is not:
+# there the sound card only opens up for whoever logs in on the
+# screen. Without this step, bells fail after every reboot until
+# someone logs in. Running usermod again is harmless.
+if getent group audio >/dev/null; then
+  usermod -aG audio "${APP_USER}"
+  echo "${APP_USER} is in group 'audio'"
+fi
+
 echo "== 4) Create default config if missing =="
 if [[ ! -f "${CONFIG_DIR}/config.json" ]]; then
   cat > "${CONFIG_DIR}/config.json" <<'JSON'
