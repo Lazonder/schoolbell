@@ -2,6 +2,8 @@
 import os, sys, json, threading, signal, time
 from datetime import datetime, timezone, date, time as dtime, timedelta
 import requests         # pip install requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
 import schedule         # pip install schedule
 import pygame           # pip install pygame
 from core.audio_files import _watch_stop_flag
@@ -73,6 +75,27 @@ if not API_USER or not API_PASS:
 # DO NOT disable for production HTTPS.
 _http = requests.Session()
 _http.auth = (API_USER, API_PASS)
+
+# Retry a failed GET once or twice before giving up. Background: the
+# session keeps its connection to Gunicorn open between polls
+# ("keep-alive"), so it doesn't have to set up a new one every two
+# seconds. Gunicorn closes a connection that has been idle for 2
+# seconds (its default keep-alive time). With poll_interval_sec = 2
+# the daemon sometimes sends its next request at the exact moment
+# Gunicorn closes the connection. The request then fails with
+# "Remote end closed connection without response" and the poller
+# waits BACKOFF_ON_ERROR (60 s) before trying again. A quick retry
+# over a fresh connection fixes this. Only GET is retried: fetching
+# the schedule twice is harmless.
+_retry = Retry(
+    total=2,
+    connect=2,
+    read=2,
+    backoff_factor=0.5,
+    allowed_methods=frozenset({"GET"}),
+)
+_http.mount("http://", HTTPAdapter(max_retries=_retry))
+_http.mount("https://", HTTPAdapter(max_retries=_retry))
 if os.getenv("SCHOOLBELL_API_VERIFY_TLS", "1").strip().lower() in ("0", "false", "no", "off"):
     _http.verify = False
     # Suppress the InsecureRequestWarning that requests otherwise logs per call.
@@ -174,20 +197,25 @@ def log_bell_event(data: dict):
         print("[WARN] log_bell_event failed:", e)
 
 # === Audio initialization / volume ===
-def init_audio():
-    """Set up the pygame audio system so the Pi can play sound files.
+def init_audio() -> str | None:
+    """Set up the pygame audio system so the computer can play sound files.
 
-    This must be called once before any bell can ring. If something
-    goes wrong (for example, no audio device is found), we print a
-    warning but do not crash — the daemon keeps running and will try
-    to play audio anyway when a bell moment arrives.
+    Called once at startup, and again by speel_bel() when the mixer
+    is not ready yet. If something goes wrong (for example, no audio
+    device is found), we print a warning but do not crash — the
+    daemon keeps running and tries again at the next bell moment.
+
+    Returns None when the mixer is ready, otherwise the error text,
+    so the caller can put the real reason in the Logboek.
     """
     try:
         pygame.mixer.init()
         print("[INFO] pygame.mixer init ok")
         apply_playback_volume()  # set volume immediately from settings
+        return None
     except Exception as e:
         print(f"[WARN] pygame.mixer init failed: {e}")
+        return str(e)
 
 def apply_playback_volume():
     """Adjust only the pygame playback volume (0.0 .. 1.0)."""
@@ -211,6 +239,22 @@ def speel_bel(bestand: str, naam: str = "", tijd: str = ""):
         log_bell_event({"status": "error", "naam": naam, "tijd": tijd,
                         "bestand": bestand, "message": msg})
         return
+    # Make sure the audio system is ready. The first init_audio() call
+    # runs when the daemon starts, which is usually at boot. At that
+    # moment the sound card may not be usable yet (laptop: nobody has
+    # logged in, so the account has no access to the sound card yet;
+    # Pi: a USB speaker that is detected a few seconds later). Without
+    # this retry the mixer stays 'not initialized' until the daemon is
+    # restarted, and every bell of the day fails. The web interface
+    # already does the same thing for test sounds (_play_via_pygame).
+    if not pygame.mixer.get_init():
+        err = init_audio()
+        if err is not None:
+            msg = f"Audio device not available: {err}"
+            print(f"[ERROR] {msg}")
+            log_bell_event({"status": "error", "naam": naam, "tijd": tijd,
+                            "bestand": bestand, "message": msg})
+            return
     try:
         # Apply volume per playback (in case setting just changed)
         apply_playback_volume()
