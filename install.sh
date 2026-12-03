@@ -25,6 +25,7 @@ if ! id -u "${APP_USER}" >/dev/null 2>&1; then
   exit 1
 fi
 APP_HOME="$(eval echo "~${APP_USER}")"
+APP_UID="$(id -u "${APP_USER}")"
 APP_DIR="${APP_HOME}/schoolbell"
 
 CONFIG_DIR="/etc/schoolbell"
@@ -134,6 +135,18 @@ chmod 2775 "${CONFIG_DIR}"
 if getent group audio >/dev/null; then
   usermod -aG audio "${APP_USER}"
   echo "${APP_USER} is in group 'audio'"
+fi
+
+# On Ubuntu desktop (and Raspberry Pi OS with a desktop) sound goes
+# through PipeWire, a sound server that normally only starts when
+# someone logs in. 'Linger' tells systemd to start this account's own
+# background services, PipeWire included, at boot. Together with the
+# 'audio' group above and XDG_RUNTIME_DIR in the units below, the bell
+# then also rings when nobody is logged in. On a system without
+# PipeWire this does no harm. Tested on an Ubuntu laptop (Dec 2026).
+if command -v loginctl >/dev/null 2>&1; then
+  loginctl enable-linger "${APP_USER}"
+  echo "Linger enabled for ${APP_USER} (sound works without login)"
 fi
 
 echo "== 4) Create default config if missing =="
@@ -261,6 +274,8 @@ User=${APP_USER}
 WorkingDirectory=${APP_DIR}
 EnvironmentFile=${WEB_ENV}
 Environment="SCHOOLBELL_CONFIG=${CONFIG_DIR}/config.json"
+# Where this account's PipeWire listens; needed for the test button.
+Environment="XDG_RUNTIME_DIR=/run/user/${APP_UID}"
 ExecStart=${APP_DIR}/venv/bin/gunicorn \
   --workers ${GUNICORN_WORKERS} \
   --threads ${GUNICORN_THREADS} \
@@ -287,6 +302,10 @@ WorkingDirectory=${APP_DIR}
 EnvironmentFile=${DAEMON_ENV}
 Environment="SCHOOLBELL_CONFIG=${CONFIG_DIR}/config.json"
 Environment="API_BASE=http://127.0.0.1:5000"
+# Where this account's PipeWire listens. A system service doesn't get
+# this variable by itself, so without it the daemon can't find the
+# sound server. See the 'Linger' step above.
+Environment="XDG_RUNTIME_DIR=/run/user/${APP_UID}"
 # -u = unbuffered: print() output goes to journalctl right away.
 # Without it Python collects output in a buffer and the journal
 # stays empty for a long time, which makes debugging very hard.
@@ -383,10 +402,11 @@ echo "== 9) Laptop-check =="
 CHASSIS="$(hostnamectl chassis 2>/dev/null || echo '')"
 if [[ "${CHASSIS}" == "laptop" || "${CHASSIS}" == "convertible" ]]; then
   echo "Dit lijkt een laptop. Twee aandachtspunten voor een bel die 24/7 doorgaat:"
-  echo "  1. Klep dicht mag niet 'suspend' betekenen. Zet in"
-  echo "     /etc/systemd/logind.conf: HandleLidSwitch=ignore"
-  echo "     (en HandleLidSwitchExternalPower=ignore), daarna:"
-  echo "     sudo systemctl restart systemd-logind"
+  echo "  1. De laptop mag nooit in slaapstand: niet bij een dichte klep, en"
+  echo "     ook niet vanuit het inlogscherm (dat slaapt standaard na ~20 min"
+  echo "     als niemand inlogt, los van je eigen energie-instellingen)."
+  echo "     Eén commando regelt beide:"
+  echo "     sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target"
   echo "  2. Check met 'alsamixer' of de geluidskaart niet gedempt opstart."
   echo "  Optioneel: BIOS-optie 'power on after AC restore' aanzetten."
 else

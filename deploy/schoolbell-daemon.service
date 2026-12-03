@@ -15,6 +15,8 @@ EnvironmentFile=/etc/schoolbell/daemon.env
 
 Environment="SCHOOLBELL_CONFIG=/etc/schoolbell/config.json"
 Environment="API_BASE=http://127.0.0.1:5000"
+# Waar de PipeWire van <gebruiker> luistert (uid: `id -u <gebruiker>`).
+Environment="XDG_RUNTIME_DIR=/run/user/<uid>"
 # SCHOOLBELL_WEB_USER en SCHOOLBELL_WEB_PASS komen uit daemon.env
 
 ExecStart=/pad/naar/schoolbell/venv/bin/python -u /pad/naar/schoolbell/schoolbelldaemon.py

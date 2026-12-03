@@ -10,6 +10,8 @@ User=<gebruiker>
 WorkingDirectory=/pad/naar/schoolbell
 EnvironmentFile=/etc/schoolbell/web.env
 Environment="SCHOOLBELL_CONFIG=/etc/schoolbell/config.json"
+# Waar de PipeWire van <gebruiker> luistert (uid: `id -u <gebruiker>`).
+Environment="XDG_RUNTIME_DIR=/run/user/<uid>"
 ExecStart=/pad/naar/schoolbell/venv/bin/gunicorn \
   --workers 2 \
   --threads 4 \

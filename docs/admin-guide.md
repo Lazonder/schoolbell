@@ -82,6 +82,10 @@ warning — see [HTTPS](#https) below for what to do and why.
 * installs and activates two systemd units:
   * `schoolbell-web.service` (Gunicorn)
   * `schoolbell-daemon.service`
+* makes sound work without anyone logged in: adds the app account to
+  the `audio` group, enables *linger* for it (so its PipeWire starts
+  at boot) and sets `XDG_RUNTIME_DIR` in both units so the services
+  can find that PipeWire
 * configures:
   * Nginx as a reverse proxy (port 80 → Gunicorn on 5000)
   * `logrotate` for `data/events.jsonl`
@@ -546,6 +550,20 @@ sudo systemctl restart schoolbell-daemon.service
 ### Bell events
 
 * File: `data/events.jsonl`
+
+### Bell doesn't ring after a reboot, test button works
+
+Typical log line: `Audio device not available: ...` (older versions:
+`mixer not initialized`). The daemon starts at boot, before anyone
+logs in; the test button runs later, while you are logged in. Check:
+
+* `groups <user>` lists `audio`
+* `loginctl show-user <user> -p Linger` says `Linger=yes`
+* `systemctl cat schoolbell-daemon` has `XDG_RUNTIME_DIR=/run/user/<uid>`
+* the machine never suspends (laptop: see the laptop check at the
+  end of `install.sh`)
+
+Re-running `sudo ./install.sh` sets the first three.
 
 `logrotate` is configured for:
 

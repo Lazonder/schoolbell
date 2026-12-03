@@ -14,6 +14,13 @@ bevatten placeholders die je dan zelf moet invullen:
 - `<gebruiker>`           → de accountnaam waaronder de app draait
 - `/pad/naar/schoolbell`  → waar de repo staat (install.sh gaat uit
                             van `~<gebruiker>/schoolbell`)
+- `<uid>`                 → het nummer uit `id -u <gebruiker>`
+
+Handmatig installeren? Doe dan ook wat install.sh voor het geluid
+regelt, anders gaat de bel na een herstart pas als iemand inlogt:
+
+    sudo usermod -aG audio <gebruiker>
+    sudo loginctl enable-linger <gebruiker>
 
 Een unit met placeholders installeren zonder ze te vervangen faalt —
 dat is expres, zo kan een half-aangepast bestand nooit stilletjes
