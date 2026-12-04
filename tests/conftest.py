@@ -53,6 +53,21 @@ from core import users as core_users  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
+def _isolate_config(tmp_path, monkeypatch):
+    """Give every test its own empty config.json in a temporary folder.
+
+    Settings are stored in config.json (settings_store.CONFIG_PATH).
+    Without this fixture that path pointed at the real config.json in
+    the project folder, and some tests (for example the language tests
+    and the CSRF test that POSTs /api/settings) overwrote it on every
+    run. Test modules that set up their own temporary config still
+    work: their fixture runs after this one and wins.
+    """
+    import settings_store
+    monkeypatch.setattr(settings_store, "CONFIG_PATH", tmp_path / "config.json")
+
+
+@pytest.fixture(autouse=True)
 def _reset_login_rate_limiter():
     """Clear the in-memory login throttle between tests.
 

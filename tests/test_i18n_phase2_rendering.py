@@ -45,10 +45,10 @@ def test_settings_page_renders_in_english_when_taal_is_en(client, monkeypatch):
     import settings_store
 
     # Write a config with taal=en before we ever hit a route. The
-    # client fixture already redirected DATA_DIR/AUDIO_DIR to a tmp
-    # path; the Settings file lives at SCHOOLBELL_CONFIG (or the
-    # default, which conftest doesn't touch). Patch CONFIG_PATH so
-    # the test's seed and the route's read agree on the same file.
+    # _isolate_config fixture in conftest.py already points
+    # CONFIG_PATH at a temporary file, so this never touches the real
+    # config.json. The test's seed and the route's read use that same
+    # temporary file.
     cfg_path = settings_store.CONFIG_PATH
     if hasattr(cfg_path, "write_text"):
         # pathlib.Path
