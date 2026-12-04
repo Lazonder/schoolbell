@@ -7,6 +7,9 @@ extra POST-only routes around it pull holiday data from
 rijksoverheid.nl and apply it.
 
   GET/POST /agenda                    — render + bulk save
+  POST     /agenda/afwijkingen-wissen — drop every day override, so
+                                        all dates follow the
+                                        standaardweek again
   POST     /agenda/import-vakanties   — turn vakanties.json into
                                         weken_uit entries
   POST     /agenda/refresh-vakanties  — scrape rijksoverheid.nl
@@ -25,7 +28,13 @@ from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_babel import format_date, gettext as _
 
 import webinterface as wi
-from core.dates import iso_weeks_with_weekday_in_range, prune_past_dates
+from core.dates import (
+    drop_redundant_overrides,
+    is_redundant_override,
+    iso_weeks_with_weekday_in_range,
+    prune_past_dates,
+    weekday_key,
+)
 from core.rooster import (
     DAGPLANNING_SILENT_FORM_VALUE,
     default_dagplanning_obj,
@@ -88,9 +97,13 @@ def agenda():
     #   ""    -> follow standaardweek (drops any existing override)
     #   !off  -> explicit silence override (saved as null in dagplanning)
     #   <r>   -> override to rooster <r>
+    # The label of the "" option differs per weekday ('normaal
+    # (standaardweek)'), so the template builds it from day.std and
+    # the label here is just a placeholder. The rooster name comes
+    # first because narrow selects cut off the end of the label.
     opties = (
-        [("", "— volg standaardweek —"),
-         (DAGPLANNING_SILENT_FORM_VALUE, "— geen bel —")]
+        [("", ""),
+         (DAGPLANNING_SILENT_FORM_VALUE, _("— geen bel —"))]
         + [(r, r) for r in roosters.keys()]
     )
 
@@ -99,9 +112,10 @@ def agenda():
         # Two files are written here: dagplanning.json and weken_uit.json.
         # We acquire both locks. The order (dagplanning first, weken_uit
         # second) is fixed across all writers, so there's no risk of
-        # deadlock between concurrent requests. Currently this is the
-        # only multi-file write path. If more are added, keep the same
-        # alphabetical-by-path lock order.
+        # deadlock between concurrent requests. The standaardweek save
+        # (blueprints/roosters.py) is the other multi-file write path;
+        # it also takes dagplanning first. Keep this alphabetical-by-path
+        # lock order for any new multi-file writer.
         with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag), \
              wi.locked_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj()) as (_wk_state, save_wk):
 
@@ -142,6 +156,16 @@ def agenda():
             # the least surprising moment to lose stale data.
             updated_dagplanning = prune_past_dates(updated_dagplanning, today)
 
+            # Keep only real deviations from the standaardweek. A day
+            # whose dropdown shows the same rooster as the standaardweek
+            # is not an exception, and storing it would freeze today's
+            # standaardweek into the agenda: a later change of the
+            # standaardweek would then not reach those dates. This also
+            # cleans up such frozen copies written by older versions of
+            # this page (they rendered the standaardweek rooster as the
+            # selected option, so every save stored it for every day).
+            updated_dagplanning = drop_redundant_overrides(updated_dagplanning, standaardweek)
+
             save_dag(updated_dagplanning)
             save_wk(new_weken_uit)
 
@@ -163,35 +187,29 @@ def agenda():
     first_monday = today - timedelta(days=today.weekday())
     weeks_list = [first_monday + timedelta(weeks=i) for i in range(52)]
 
-    weekday_key_map = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"]
-
     def selected_for_date(d: date) -> str:
         """Which dropdown option should be marked 'selected' for date d?
 
         Mirrors the three-option dropdown:
           - explicit silence override (None in dagplanning) -> "!off"
           - rooster override                                 -> rooster name
-          - no override -> show the standaardweek default for that weekday
-                           (so the user sees what *will* play if they don't
-                            change anything; keeps the UI honest about
-                            current effective behavior)
+          - no override -> "" ('<rooster> (standaardweek)')
+
+        An entry that just repeats the standaardweek counts as 'no
+        override' (see is_redundant_override). Showing it as a rooster
+        choice would make the next save store it again, which is the
+        bug that kept the agenda from following a changed standaardweek.
 
         Note: this does its own lookup (not via the shared helper)
         because it needs to distinguish 'silence override' from 'no
-        override', which the helper collapses into '' for both. The
-        legacy "" case still falls through to the standaardweek
-        default below, matching the helper.
+        override', which the helper collapses into '' for both.
         """
         d_iso = d.isoformat()
         if d_iso in dagplanning:
             v = dagplanning[d_iso]
-            if v is None:
-                return DAGPLANNING_SILENT_FORM_VALUE
-            if v:
-                return v
-            # empty string in dagplanning -> treat as no override (legacy)
-        std_key = weekday_key_map[d.weekday()]
-        return standaardweek.get(std_key, "")
+            if not is_redundant_override(d, v, standaardweek):
+                return DAGPLANNING_SILENT_FORM_VALUE if v is None else v
+        return ""
 
     weeks = []
     for wk_start in weeks_list:
@@ -212,9 +230,20 @@ def agenda():
                 {
                     "iso": d.isoformat(),
                     "selected": selected_for_date(d),
+                    # Rooster the standaardweek plays on this weekday
+                    # ("" = no bell). Used for the label of the
+                    # 'follow standaardweek' option.
+                    "std": standaardweek.get(weekday_key(d), "") or "",
                 } for d in days
             ]
         })
+
+    # How many future dates deviate from the standaardweek. Shown with
+    # the 'Alle afwijkingen wissen' button; counted over the whole
+    # file, not only the 52 weeks on screen.
+    aantal_afwijkingen = len(
+        drop_redundant_overrides(prune_past_dates(dagplanning, today), standaardweek)
+    )
 
     s = Settings.load()
     return render_template(
@@ -223,10 +252,36 @@ def agenda():
         csrf_token=wi.get_csrf_token(),
         weeks=weeks,
         opties=opties,
+        aantal_afwijkingen=aantal_afwijkingen,
         vakanties_path_exists=os.path.exists(wi.VAKANTIES_PATH),
         vakantieregio=s.vakantieregio,
         vakanties_scrape_enabled=s.vakanties_scrape_enabled,
     )
+
+
+@agenda_bp.route("/agenda/afwijkingen-wissen", methods=["POST"])
+@wi.tab_required("agenda")
+def afwijkingen_wissen():
+    """Remove every day override, so all dates follow the standaardweek.
+
+    Escape hatch for agendas that are full of stale entries, for
+    example copies of an old standaardweek written by earlier versions
+    of the agenda page. Weeks marked 'Bel uit' live in a separate file
+    (weken_uit.json) and are not touched.
+    """
+    wi.ensure_dirs()
+    standaardweek = wi.load_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj())
+    with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag):
+        # Count what the user could see as a deviation, so the flash
+        # matches the number shown on the page before the click.
+        aantal = len(
+            drop_redundant_overrides(prune_past_dates(dag_state, date.today()), standaardweek)
+        )
+        save_dag(default_dagplanning_obj())
+
+    wi.log_event("ui", {"action": "agenda_afwijkingen_wissen", "aantal": aantal})
+    flash(_("%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek.", n=aantal))
+    return redirect(url_for("agenda.agenda"))
 
 
 @agenda_bp.route("/agenda/import-vakanties", methods=["POST"])

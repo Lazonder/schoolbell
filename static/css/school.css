@@ -649,6 +649,16 @@ html[data-huisstijl="aangepast"] .sb-header {
   display: none;
 }
 
+/* A day that deviates from the standaardweek (a dagplanning override).
+   Coloured border plus bold text, so the marker doesn't rely on
+   colour alone. Days without the marker follow the standaardweek and
+   move along when it changes. */
+.agenda-cell--afwijking .agenda-select {
+  border-color: var(--sb-color-warning);
+  box-shadow: inset 4px 0 0 var(--sb-color-warning);
+  font-weight: 600;
+}
+
 @media (max-width: 700px) {
   /* The horizontal-scroll wrapper isn't needed once we go vertical;
      letting it scroll would add a phantom scrollbar at the bottom. */

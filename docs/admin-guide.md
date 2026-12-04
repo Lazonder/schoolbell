@@ -328,6 +328,31 @@ admin lost their password:
 
 ---
 
+## Agenda and standaardweek
+
+The standaardweek (`data/standaardweek.json`) says which rooster plays
+on each weekday. The agenda (`data/dagplanning.json`) only stores
+**deviations** from it for single dates: a study day, a silent
+Friday, a different rooster on one Tuesday. Every date without a
+deviation follows the standaardweek, so changing the standaardweek
+reaches all those dates at once.
+
+- In the agenda, an option ending in *(standaardweek)* means "no
+  deviation". Days with a deviation get a coloured border.
+- An agenda entry that says the same as the standaardweek is not
+  stored. If a deviation becomes equal to the standaardweek (because
+  the standaardweek changed), it disappears.
+- Saving the standaardweek also cleans up `dagplanning.json`: dates
+  that only held a copy of the old rooster follow the new one.
+- *Alle afwijkingen wissen* on the agenda page removes every
+  deviation. Weeks marked *Bel uit* (`data/weken_uit.json`) stay.
+
+Older versions of the agenda page stored the standaardweek rooster as
+a deviation for every visible day on each save. That is why a changed
+standaardweek did not show up in the agenda. After updating, open the
+agenda: dates still fixed to an old rooster are marked; use *Alle
+afwijkingen wissen* (and re-enter any real exceptions) to clear them.
+
 ## Security
 
 * Nginx runs **HTTPS** on port 443 with a self-signed certificate

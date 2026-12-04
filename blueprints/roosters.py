@@ -13,6 +13,8 @@ or for a single date by the agenda. This file holds:
   GET   /standaardweek                         — assign a rooster per
                                                   weekday
   POST  /standaardweek                         — save those choices
+                                                  (and let the agenda
+                                                  follow the change)
 
 The standaardweek lives in a separate file but is logically part
 of "rooster management". The user moves between the two pages
@@ -21,6 +23,7 @@ blueprint reflects that workflow.
 """
 
 import os
+from datetime import date
 
 from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_babel import gettext as _
@@ -35,7 +38,7 @@ from core.rooster import (
     normalize_and_sort_moments,
     normalize_time,
 )
-from core.dates import WEEKDAYS
+from core.dates import WEEKDAYS, follow_standaardweek_change, prune_past_dates
 
 
 roosters_bp = Blueprint("roosters", __name__)
@@ -411,7 +414,8 @@ def standaardweek():
 
     On GET: render the page where the admin can choose which rooster
     plays on each weekday (Monday through Sunday).
-    On POST: save the chosen roosters for each day, then redirect back.
+    On POST: save the chosen roosters for each day, update the agenda
+    so it follows the change, then redirect back.
     """
     wi.ensure_dirs()
 
@@ -420,7 +424,13 @@ def standaardweek():
         # currently known roosters. The lock on standaardweek is what
         # protects us from concurrent saves of the standard week itself.
         roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
-        with wi.locked_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj()) as (std, save):
+        # Two files: the standaardweek itself, and dagplanning.json so
+        # the agenda can follow the change. Lock order dagplanning ->
+        # standaardweek (alphabetical by path), the same order as every
+        # other multi-file writer, so concurrent requests can't deadlock.
+        with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag), \
+             wi.locked_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj()) as (std, save):
+            oude_std = dict(std)
             for key, label in WEEKDAYS:
                 keuze = (request.form.get(f"rooster_{key}") or "").strip()
                 if keuze and keuze not in roosters:
@@ -428,8 +438,28 @@ def standaardweek():
                     continue
                 std[key] = keuze
             save(std)
-            wi.log_event("ui", {"action": "save_standaardweek", "keuzes": std})
+
+            # Agenda dates that only held a copy of the old standaardweek
+            # now follow the new one; real deviations (study days, a
+            # silent Friday, ...) stay. See follow_standaardweek_change.
+            nieuwe_dag, gevolgd = follow_standaardweek_change(
+                prune_past_dates(dag_state, date.today()), oude_std, std
+            )
+            if nieuwe_dag != dag_state:
+                save_dag(nieuwe_dag)
+
+            wi.log_event("ui", {
+                "action": "save_standaardweek",
+                "keuzes": std,
+                "agenda_gevolgd": gevolgd,
+            })
         flash(_("Standaardweek opgeslagen."))
+        if gevolgd:
+            flash(_(
+                "%(n)s datum(s) in de agenda stonden nog vast op het oude "
+                "standaardrooster en volgen nu de nieuwe standaardweek.",
+                n=gevolgd,
+            ))
         return redirect(url_for("roosters.standaardweek"))
 
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())

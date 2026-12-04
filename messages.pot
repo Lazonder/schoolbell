@@ -8,95 +8,104 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-07-09 21:27+0200\n"
+"POT-Creation-Date: 2026-12-04 22:02+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: webinterface.py:409
+#: webinterface.py:410
 msgid ""
 "Toegang via het netwerk is uitgeschakeld (zie Voorkeuren op het apparaat "
 "zelf)."
 msgstr ""
 
-#: webinterface.py:484
+#: webinterface.py:485
 msgid "Upload te groot (controleer de ingestelde limiet bij Voorkeuren)."
 msgstr ""
 
-#: blueprints/agenda.py:124
+#: blueprints/agenda.py:106
+msgid "— geen bel —"
+msgstr ""
+
+#: blueprints/agenda.py:138
 #, python-format
 msgid "Ongeldig rooster voor %(datum)s: '%(waarde)s' bestaat niet. Overgeslagen."
 msgstr ""
 
-#: blueprints/agenda.py:158
+#: blueprints/agenda.py:182
 msgid "Agenda opgeslagen."
 msgstr ""
 
-#: blueprints/agenda.py:252 blueprints/agenda.py:390
+#: blueprints/agenda.py:283
+#, python-format
+msgid "%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek."
+msgstr ""
+
+#: blueprints/agenda.py:307 blueprints/agenda.py:445
 msgid "Vakantie-scraping is uitgeschakeld in Voorkeuren."
 msgstr ""
 
-#: blueprints/agenda.py:258
+#: blueprints/agenda.py:313
 #, python-format
 msgid "Importeren mislukt: %(err)s"
 msgstr ""
 
-#: blueprints/agenda.py:262
+#: blueprints/agenda.py:317
 #, python-format
 msgid ""
 "Geen vakantiebestand gevonden (%(path)s). Klik 'Verversen van "
 "rijksoverheid.nl' om het op te halen."
 msgstr ""
 
-#: blueprints/agenda.py:271
+#: blueprints/agenda.py:326
 msgid ""
 "Vakantiebestand bevat geen 'schooljaren'. Klik 'Verversen van "
 "rijksoverheid.nl' om opnieuw op te halen."
 msgstr ""
 
-#: blueprints/agenda.py:319
+#: blueprints/agenda.py:374
 #, python-format
 msgid ""
 "Geen schooljaren in het bestand bevatten regio '%(regio)s'. Aanwezige "
 "schooljaren: %(schooljaren)s."
 msgstr ""
 
-#: blueprints/agenda.py:326
+#: blueprints/agenda.py:381
 #, python-format
 msgid ""
 "Geen weken om te markeren voor regio %(regio)s. Controleer het "
 "vakantiebestand (%(count)s ongeldige entries)."
 msgstr ""
 
-#: blueprints/agenda.py:350
+#: blueprints/agenda.py:405
 #, python-format
 msgid ""
 "%(weken)s week(weken) gemarkeerd als 'Bel uit' (regio %(regio)s, uit "
 "%(aantal)s schooljaar/jaren: %(schooljaren)s)."
 msgstr ""
 
-#: blueprints/agenda.py:359
+#: blueprints/agenda.py:414
 #, python-format
 msgid " en %(count)s meer"
 msgstr ""
 
-#: blueprints/agenda.py:360
+#: blueprints/agenda.py:415
 #, python-format
 msgid " Overgeslagen: %(voorb)s%(meer)s."
 msgstr ""
 
-#: blueprints/agenda.py:409
+#: blueprints/agenda.py:464
 #, python-format
 msgid ""
 "Bestaand vakantiebestand kon niet gelezen worden (%(err)s); wordt "
 "overschreven."
 msgstr ""
 
-#: blueprints/agenda.py:424
+#: blueprints/agenda.py:479
 #, python-format
 msgid "Verversen mislukt voor alle %(n)d schooljaren. Eerste fout: %(err)s"
 msgstr ""
@@ -163,7 +172,7 @@ msgid "Alleen bestanden met deze extensies zijn toegestaan: %(exts)s."
 msgstr ""
 
 #: blueprints/geluiden.py:130 blueprints/geluiden.py:139
-#: blueprints/roosters.py:122
+#: blueprints/roosters.py:125
 msgid "Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."
 msgstr ""
 
@@ -209,7 +218,7 @@ msgstr ""
 msgid "Stopsignaal verstuurd."
 msgstr ""
 
-#: blueprints/geluiden.py:286 blueprints/roosters.py:184
+#: blueprints/geluiden.py:286 blueprints/roosters.py:187
 #, python-format
 msgid " en %(n)d meer"
 msgstr ""
@@ -231,102 +240,109 @@ msgstr ""
 msgid "Kon niet verwijderen: %(err)s"
 msgstr ""
 
-#: blueprints/roosters.py:112
+#: blueprints/roosters.py:115
 msgid "Naam van rooster is verplicht."
 msgstr ""
 
-#: blueprints/roosters.py:127
+#: blueprints/roosters.py:130
 msgid "Er bestaat al een rooster met deze naam."
 msgstr ""
 
-#: blueprints/roosters.py:140
+#: blueprints/roosters.py:143
 #, python-format
 msgid "Rooster '%(naam)s' aangemaakt."
 msgstr ""
 
-#: blueprints/roosters.py:157 blueprints/roosters.py:262
-#: blueprints/roosters.py:351 blueprints/roosters.py:392
+#: blueprints/roosters.py:160 blueprints/roosters.py:265
+#: blueprints/roosters.py:354 blueprints/roosters.py:395
 msgid "Onbekend rooster."
 msgstr ""
 
-#: blueprints/roosters.py:181
+#: blueprints/roosters.py:184
 #, python-format
 msgid "Standaardweek (%(dagen)s)"
 msgstr ""
 
-#: blueprints/roosters.py:185
+#: blueprints/roosters.py:188
 #, python-format
 msgid "Agenda (%(voorb)s%(meer)s)"
 msgstr ""
 
-#: blueprints/roosters.py:187
+#: blueprints/roosters.py:190
 #, python-format
 msgid ""
 "Rooster '%(rooster)s' is nog in gebruik bij: %(delen)s. Haal deze "
 "verwijzingen eerst weg voordat je het rooster verwijdert."
 msgstr ""
 
-#: blueprints/roosters.py:197
+#: blueprints/roosters.py:200
 #, python-format
 msgid "Rooster '%(rooster)s' verwijderd."
 msgstr ""
 
-#: blueprints/roosters.py:220 blueprints/roosters.py:313
+#: blueprints/roosters.py:223 blueprints/roosters.py:316
 msgid "Tijd moet in formaat UU:MM (bijv. 8:05 of 08:05)."
 msgstr ""
 
-#: blueprints/roosters.py:223 blueprints/roosters.py:316
+#: blueprints/roosters.py:226 blueprints/roosters.py:319
 msgid "Naam is verplicht."
 msgstr ""
 
-#: blueprints/roosters.py:226 blueprints/roosters.py:319
+#: blueprints/roosters.py:229 blueprints/roosters.py:322
 msgid "Kies een geluidsbestand."
 msgstr ""
 
-#: blueprints/roosters.py:229 blueprints/roosters.py:252
-#: blueprints/roosters.py:322 blueprints/roosters.py:341
+#: blueprints/roosters.py:232 blueprints/roosters.py:255
+#: blueprints/roosters.py:325 blueprints/roosters.py:344
 #, python-format
 msgid "Geluidsbestand '%(bestand)s' bestaat niet."
 msgstr ""
 
-#: blueprints/roosters.py:243 blueprints/roosters.py:332
+#: blueprints/roosters.py:246 blueprints/roosters.py:335
 msgid "Waarschuwing: minuten moeten een getal zijn."
 msgstr ""
 
-#: blueprints/roosters.py:246 blueprints/roosters.py:335
+#: blueprints/roosters.py:249 blueprints/roosters.py:338
 msgid "Waarschuwing: minuten moeten tussen 0 en 60 liggen."
 msgstr ""
 
-#: blueprints/roosters.py:249 blueprints/roosters.py:338
+#: blueprints/roosters.py:252 blueprints/roosters.py:341
 msgid "Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."
 msgstr ""
 
-#: blueprints/roosters.py:281
+#: blueprints/roosters.py:284
 #, python-format
 msgid "Moment toegevoegd aan '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:355 blueprints/roosters.py:402
+#: blueprints/roosters.py:358 blueprints/roosters.py:405
 msgid "Onbekende regel."
 msgstr ""
 
-#: blueprints/roosters.py:377
+#: blueprints/roosters.py:380
 #, python-format
 msgid "Moment '%(naam)s' bijgewerkt in '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:400
+#: blueprints/roosters.py:403
 #, python-format
 msgid "Moment '%(naam)s' verwijderd uit '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:427
+#: blueprints/roosters.py:437
 #, python-format
 msgid "'%(keuze)s' bestaat niet als rooster; overslaan voor %(dag)s."
 msgstr ""
 
-#: blueprints/roosters.py:432
+#: blueprints/roosters.py:456
 msgid "Standaardweek opgeslagen."
+msgstr ""
+
+#: blueprints/roosters.py:459
+#, python-format
+msgid ""
+"%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster"
+" en volgen nu de nieuwe standaardweek."
 msgstr ""
 
 #: templates/403.html:2 templates/403.html:8
@@ -348,7 +364,7 @@ msgstr ""
 msgid "Terug naar overzicht"
 msgstr ""
 
-#: templates/agenda.html:2 templates/agenda.html:55 templates/base.html:84
+#: templates/agenda.html:2 templates/agenda.html:75 templates/base.html:84
 msgid "Agenda"
 msgstr ""
 
@@ -413,45 +429,93 @@ msgid ""
 "href=\"%(settings_url)s\">Voorkeuren</a>."
 msgstr ""
 
-#: templates/agenda.html:57
+#: templates/agenda.html:51
+msgid "Afwijkingen van de standaardweek"
+msgstr ""
+
+#: templates/agenda.html:53
+#, python-format
+msgid ""
+"%(n)s dag(en) in de agenda wijken af van de\n"
+"    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen\n"
+"    weer de standaardweek volgen, wis dan alle afwijkingen.\n"
+"    Weken op <em>Bel uit</em> blijven staan."
+msgstr ""
+
+#: templates/agenda.html:59
+#, python-format
+msgid ""
+"Alle %(n)s afwijking(en) wissen? Alle dagen volgen daarna weer de "
+"standaardweek. Weken op &quot;Bel uit&quot; blijven staan."
+msgstr ""
+
+#: templates/agenda.html:60
+msgid "Wissen"
+msgstr ""
+
+#: templates/agenda.html:63
+msgid "Alle afwijkingen wissen"
+msgstr ""
+
+#: templates/agenda.html:77
 msgid ""
 "Wijzig per dag het rooster, of zet een hele week uit. Klik daarna op\n"
 "          <strong>Alles opslaan</strong>."
 msgstr ""
 
-#: templates/agenda.html:63 templates/agenda.html:128
+#: templates/agenda.html:81
+msgid ""
+"Dagen met <em>(standaardweek)</em> volgen automatisch mee als je\n"
+"          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de\n"
+"          standaardweek."
+msgstr ""
+
+#: templates/agenda.html:88 templates/agenda.html:167
 msgid "Alles opslaan"
 msgstr ""
 
-#: templates/agenda.html:74 templates/agenda.html:80
+#: templates/agenda.html:99 templates/agenda.html:105
 msgid "Ma"
 msgstr ""
 
-#: templates/agenda.html:74 templates/agenda.html:81
+#: templates/agenda.html:99 templates/agenda.html:106
 msgid "Di"
 msgstr ""
 
-#: templates/agenda.html:74 templates/agenda.html:82
+#: templates/agenda.html:99 templates/agenda.html:107
 msgid "Wo"
 msgstr ""
 
-#: templates/agenda.html:74 templates/agenda.html:83
+#: templates/agenda.html:99 templates/agenda.html:108
 msgid "Do"
 msgstr ""
 
-#: templates/agenda.html:74 templates/agenda.html:84
+#: templates/agenda.html:99 templates/agenda.html:109
 msgid "Vr"
 msgstr ""
 
-#: templates/agenda.html:79
+#: templates/agenda.html:104
 msgid "Week"
 msgstr ""
 
-#: templates/agenda.html:85
+#: templates/agenda.html:110
 msgid "Bel uit"
 msgstr ""
 
-#: templates/agenda.html:117
+#: templates/agenda.html:128
+msgid "Wijkt af van de standaardweek"
+msgstr ""
+
+#: templates/agenda.html:137
+#, python-format
+msgid "%(rooster)s (standaardweek)"
+msgstr ""
+
+#: templates/agenda.html:139
+msgid "geen bel (standaardweek)"
+msgstr ""
+
+#: templates/agenda.html:156
 msgid "Uit"
 msgstr ""
 

@@ -381,6 +381,33 @@ TRANSLATIONS: dict[str, str] = {
     "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles).":
         "Pour les administrateurs, ces cases sont ignorées (les "
         "administrateurs obtiennent toujours tout).",
+
+    # Agenda <-> standaardweek: deviations — blueprints/agenda.py,
+    # blueprints/roosters.py, templates/agenda.html
+    '— geen bel —':
+        '— sans cloche —',
+    '%(rooster)s (standaardweek)':
+        '%(rooster)s (semaine type)',
+    'geen bel (standaardweek)':
+        'sans cloche (semaine type)',
+    'Wijkt af van de standaardweek':
+        "S'écarte de la semaine type",
+    'Afwijkingen van de standaardweek':
+        'Écarts par rapport à la semaine type',
+    '%(n)s dag(en) in de agenda wijken af van de\n    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen\n    weer de standaardweek volgen, wis dan alle afwijkingen.\n    Weken op <em>Bel uit</em> blijven staan.':
+        "%(n)s jour(s) du calendrier s'écartent de la semaine type. Ils sont signalés ci-dessous. Pour que tous les jours suivent à nouveau la semaine type, effacez tous les écarts. Les semaines en <em>Cloche désactivée</em> restent inchangées.",
+    'Alle %(n)s afwijking(en) wissen? Alle dagen volgen daarna weer de standaardweek. Weken op &quot;Bel uit&quot; blijven staan.':
+        'Effacer les %(n)s écart(s) ? Tous les jours suivront à nouveau la semaine type. Les semaines en &quot;Cloche désactivée&quot; restent inchangées.',
+    'Wissen':
+        'Effacer',
+    'Alle afwijkingen wissen':
+        'Effacer tous les écarts',
+    'Dagen met <em>(standaardweek)</em> volgen automatisch mee als je\n          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de\n          standaardweek.':
+        "Les jours indiqués <em>(semaine type)</em> suivent automatiquement les modifications de la semaine type. Les jours signalés s'écartent de la semaine type.",
+    '%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek.':
+        '%(n)s écart(s) effacé(s). Tous les jours suivent à nouveau la semaine type.',
+    '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
+        "%(n)s date(s) du calendrier étaient encore fixées sur l'ancien horaire type et suivent maintenant la nouvelle semaine type.",
 }
 
 

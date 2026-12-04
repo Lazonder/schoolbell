@@ -368,6 +368,33 @@ TRANSLATIONS: dict[str, str] = {
     "Minstens 8 tekens.": "At least 8 characters.",
     "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles).":
         "These checkboxes are ignored for admins (admins always get everything).",
+
+    # Agenda <-> standaardweek: deviations — blueprints/agenda.py,
+    # blueprints/roosters.py, templates/agenda.html
+    '— geen bel —':
+        '— no bell —',
+    '%(rooster)s (standaardweek)':
+        '%(rooster)s (default week)',
+    'geen bel (standaardweek)':
+        'no bell (default week)',
+    'Wijkt af van de standaardweek':
+        'Deviates from the default week',
+    'Afwijkingen van de standaardweek':
+        'Deviations from the default week',
+    '%(n)s dag(en) in de agenda wijken af van de\n    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen\n    weer de standaardweek volgen, wis dan alle afwijkingen.\n    Weken op <em>Bel uit</em> blijven staan.':
+        '%(n)s day(s) in the calendar deviate from the default week. They are marked below. To make all days follow the default week again, clear all deviations. Weeks set to <em>Bell off</em> stay as they are.',
+    'Alle %(n)s afwijking(en) wissen? Alle dagen volgen daarna weer de standaardweek. Weken op &quot;Bel uit&quot; blijven staan.':
+        'Clear all %(n)s deviation(s)? All days will follow the default week again. Weeks set to &quot;Bell off&quot; stay as they are.',
+    'Wissen':
+        'Clear',
+    'Alle afwijkingen wissen':
+        'Clear all deviations',
+    'Dagen met <em>(standaardweek)</em> volgen automatisch mee als je\n          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de\n          standaardweek.':
+        'Days showing <em>(default week)</em> automatically follow along when you change the default week. Marked days deviate from the default week.',
+    '%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek.':
+        '%(n)s deviation(s) cleared. All days follow the default week again.',
+    '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
+        '%(n)s date(s) in the calendar were still fixed to the old default schedule and now follow the new default week.',
 }
 
 

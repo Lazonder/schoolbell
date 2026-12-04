@@ -381,6 +381,33 @@ TRANSLATIONS: dict[str, str] = {
     "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles).":
         "Bei Administratoren werden diese Kontrollkästchen ignoriert "
         "(Administratoren erhalten immer alles).",
+
+    # Agenda <-> standaardweek: deviations — blueprints/agenda.py,
+    # blueprints/roosters.py, templates/agenda.html
+    '— geen bel —':
+        '— keine Glocke —',
+    '%(rooster)s (standaardweek)':
+        '%(rooster)s (Standardwoche)',
+    'geen bel (standaardweek)':
+        'keine Glocke (Standardwoche)',
+    'Wijkt af van de standaardweek':
+        'Weicht von der Standardwoche ab',
+    'Afwijkingen van de standaardweek':
+        'Abweichungen von der Standardwoche',
+    '%(n)s dag(en) in de agenda wijken af van de\n    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen\n    weer de standaardweek volgen, wis dan alle afwijkingen.\n    Weken op <em>Bel uit</em> blijven staan.':
+        '%(n)s Tag(e) im Kalender weichen von der Standardwoche ab. Sie sind unten markiert. Wenn alle Tage wieder der Standardwoche folgen sollen, löschen Sie alle Abweichungen. Wochen mit <em>Glocke aus</em> bleiben bestehen.',
+    'Alle %(n)s afwijking(en) wissen? Alle dagen volgen daarna weer de standaardweek. Weken op &quot;Bel uit&quot; blijven staan.':
+        'Alle %(n)s Abweichung(en) löschen? Alle Tage folgen danach wieder der Standardwoche. Wochen mit &quot;Glocke aus&quot; bleiben bestehen.',
+    'Wissen':
+        'Löschen',
+    'Alle afwijkingen wissen':
+        'Alle Abweichungen löschen',
+    'Dagen met <em>(standaardweek)</em> volgen automatisch mee als je\n          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de\n          standaardweek.':
+        'Tage mit <em>(Standardwoche)</em> folgen automatisch, wenn Sie die Standardwoche ändern. Markierte Tage weichen von der Standardwoche ab.',
+    '%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek.':
+        '%(n)s Abweichung(en) gelöscht. Alle Tage folgen wieder der Standardwoche.',
+    '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
+        '%(n)s Tag(e) im Kalender waren noch auf den alten Standard-Stundenplan festgelegt und folgen jetzt der neuen Standardwoche.',
 }
 
 

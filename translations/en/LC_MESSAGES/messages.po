@@ -7,56 +7,64 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-07-09 21:27+0200\n"
+"POT-Creation-Date: 2026-12-04 22:02+0000\n"
 "PO-Revision-Date: 2026-05-10 10:23+0200\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: en <LL@li.org>\n"
 "Language: en\n"
+"Language-Team: en <LL@li.org>\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=2; plural=(n != 1);\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
 
-#: webinterface.py:409
+#: webinterface.py:410
 msgid ""
 "Toegang via het netwerk is uitgeschakeld (zie Voorkeuren op het apparaat "
 "zelf)."
 msgstr "Network access is disabled (see Preferences on the device itself)."
 
-#: webinterface.py:484
+#: webinterface.py:485
 msgid "Upload te groot (controleer de ingestelde limiet bij Voorkeuren)."
 msgstr "Upload too large (check the limit configured in Settings)."
 
-#: blueprints/agenda.py:124
+#: blueprints/agenda.py:106
+msgid "— geen bel —"
+msgstr "— no bell —"
+
+#: blueprints/agenda.py:138
 #, python-format
-msgid ""
-"Ongeldig rooster voor %(datum)s: '%(waarde)s' bestaat niet. Overgeslagen."
+msgid "Ongeldig rooster voor %(datum)s: '%(waarde)s' bestaat niet. Overgeslagen."
 msgstr "Invalid schedule for %(datum)s: '%(waarde)s' does not exist. Skipped."
 
-#: blueprints/agenda.py:158
+#: blueprints/agenda.py:182
 msgid "Agenda opgeslagen."
 msgstr "Calendar saved."
 
-#: blueprints/agenda.py:252 blueprints/agenda.py:390
+#: blueprints/agenda.py:283
+#, python-format
+msgid "%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek."
+msgstr "%(n)s deviation(s) cleared. All days follow the default week again."
+
+#: blueprints/agenda.py:307 blueprints/agenda.py:445
 msgid "Vakantie-scraping is uitgeschakeld in Voorkeuren."
 msgstr "Holiday scraping is disabled in Settings."
 
-#: blueprints/agenda.py:258
+#: blueprints/agenda.py:313
 #, python-format
 msgid "Importeren mislukt: %(err)s"
 msgstr "Import failed: %(err)s"
 
-#: blueprints/agenda.py:262
+#: blueprints/agenda.py:317
 #, python-format
 msgid ""
 "Geen vakantiebestand gevonden (%(path)s). Klik 'Verversen van "
 "rijksoverheid.nl' om het op te halen."
 msgstr ""
-"No holiday file found (%(path)s). Click 'Refresh from rijksoverheid.nl' to "
-"fetch it."
+"No holiday file found (%(path)s). Click 'Refresh from rijksoverheid.nl' "
+"to fetch it."
 
-#: blueprints/agenda.py:271
+#: blueprints/agenda.py:326
 msgid ""
 "Vakantiebestand bevat geen 'schooljaren'. Klik 'Verversen van "
 "rijksoverheid.nl' om opnieuw op te halen."
@@ -64,7 +72,7 @@ msgstr ""
 "Holiday file contains no 'schooljaren'. Click 'Refresh from "
 "rijksoverheid.nl' to fetch again."
 
-#: blueprints/agenda.py:319
+#: blueprints/agenda.py:374
 #, python-format
 msgid ""
 "Geen schooljaren in het bestand bevatten regio '%(regio)s'. Aanwezige "
@@ -73,7 +81,7 @@ msgstr ""
 "No school years in the file contain region '%(regio)s'. School years "
 "available: %(schooljaren)s."
 
-#: blueprints/agenda.py:326
+#: blueprints/agenda.py:381
 #, python-format
 msgid ""
 "Geen weken om te markeren voor regio %(regio)s. Controleer het "
@@ -82,34 +90,33 @@ msgstr ""
 "No weeks to mark for region %(regio)s. Check the holiday file (%(count)s "
 "invalid entries)."
 
-#: blueprints/agenda.py:350
+#: blueprints/agenda.py:405
 #, python-format
 msgid ""
 "%(weken)s week(weken) gemarkeerd als 'Bel uit' (regio %(regio)s, uit "
 "%(aantal)s schooljaar/jaren: %(schooljaren)s)."
 msgstr ""
-"%(weken)s week(s) marked as 'Bell off' (region %(regio)s, from %(aantal)s "
-"school year(s): %(schooljaren)s)."
+"%(weken)s week(s) marked as 'Bell off' (region %(regio)s, from %(aantal)s"
+" school year(s): %(schooljaren)s)."
 
-#: blueprints/agenda.py:359
+#: blueprints/agenda.py:414
 #, python-format
 msgid " en %(count)s meer"
 msgstr " and %(count)s more"
 
-#: blueprints/agenda.py:360
+#: blueprints/agenda.py:415
 #, python-format
 msgid " Overgeslagen: %(voorb)s%(meer)s."
 msgstr " Skipped: %(voorb)s%(meer)s."
 
-#: blueprints/agenda.py:409
+#: blueprints/agenda.py:464
 #, python-format
 msgid ""
 "Bestaand vakantiebestand kon niet gelezen worden (%(err)s); wordt "
 "overschreven."
-msgstr ""
-"Existing holiday file could not be read (%(err)s); will be overwritten."
+msgstr "Existing holiday file could not be read (%(err)s); will be overwritten."
 
-#: blueprints/agenda.py:424
+#: blueprints/agenda.py:479
 #, python-format
 msgid "Verversen mislukt voor alle %(n)d schooljaren. Eerste fout: %(err)s"
 msgstr "Refresh failed for all %(n)d school years. First error: %(err)s"
@@ -176,7 +183,7 @@ msgid "Alleen bestanden met deze extensies zijn toegestaan: %(exts)s."
 msgstr "Only files with these extensions are allowed: %(exts)s."
 
 #: blueprints/geluiden.py:130 blueprints/geluiden.py:139
-#: blueprints/roosters.py:122
+#: blueprints/roosters.py:125
 msgid "Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."
 msgstr "Invalid name. Use 1–35 characters: letters, digits, space, _ or -."
 
@@ -222,7 +229,7 @@ msgstr "Playback failed: %(err)s"
 msgid "Stopsignaal verstuurd."
 msgstr "Stop signal sent."
 
-#: blueprints/geluiden.py:286 blueprints/roosters.py:184
+#: blueprints/geluiden.py:286 blueprints/roosters.py:187
 #, python-format
 msgid " en %(n)d meer"
 msgstr " and %(n)d more"
@@ -230,8 +237,8 @@ msgstr " and %(n)d more"
 #: blueprints/geluiden.py:288
 #, python-format
 msgid ""
-"Geluid '%(name)s' wordt nog gebruikt door: %(voorb)s%(meer)s. Verwijder of "
-"vervang deze momenten eerst voordat je het bestand verwijdert."
+"Geluid '%(name)s' wordt nog gebruikt door: %(voorb)s%(meer)s. Verwijder "
+"of vervang deze momenten eerst voordat je het bestand verwijdert."
 msgstr ""
 "Sound '%(name)s' is still used by: %(voorb)s%(meer)s. Remove or replace "
 "those moments first before deleting the file."
@@ -246,35 +253,35 @@ msgstr "Deleted: %(name)s"
 msgid "Kon niet verwijderen: %(err)s"
 msgstr "Could not delete: %(err)s"
 
-#: blueprints/roosters.py:112
+#: blueprints/roosters.py:115
 msgid "Naam van rooster is verplicht."
 msgstr "Schedule name is required."
 
-#: blueprints/roosters.py:127
+#: blueprints/roosters.py:130
 msgid "Er bestaat al een rooster met deze naam."
 msgstr "A schedule with this name already exists."
 
-#: blueprints/roosters.py:140
+#: blueprints/roosters.py:143
 #, python-format
 msgid "Rooster '%(naam)s' aangemaakt."
 msgstr "Schedule '%(naam)s' created."
 
-#: blueprints/roosters.py:157 blueprints/roosters.py:262
-#: blueprints/roosters.py:351 blueprints/roosters.py:392
+#: blueprints/roosters.py:160 blueprints/roosters.py:265
+#: blueprints/roosters.py:354 blueprints/roosters.py:395
 msgid "Onbekend rooster."
 msgstr "Unknown schedule."
 
-#: blueprints/roosters.py:181
+#: blueprints/roosters.py:184
 #, python-format
 msgid "Standaardweek (%(dagen)s)"
 msgstr "Default week (%(dagen)s)"
 
-#: blueprints/roosters.py:185
+#: blueprints/roosters.py:188
 #, python-format
 msgid "Agenda (%(voorb)s%(meer)s)"
 msgstr "Calendar (%(voorb)s%(meer)s)"
 
-#: blueprints/roosters.py:187
+#: blueprints/roosters.py:190
 #, python-format
 msgid ""
 "Rooster '%(rooster)s' is nog in gebruik bij: %(delen)s. Haal deze "
@@ -283,69 +290,77 @@ msgstr ""
 "Schedule '%(rooster)s' is still in use by: %(delen)s. Remove those "
 "references first before deleting the schedule."
 
-#: blueprints/roosters.py:197
+#: blueprints/roosters.py:200
 #, python-format
 msgid "Rooster '%(rooster)s' verwijderd."
 msgstr "Schedule '%(rooster)s' deleted."
 
-#: blueprints/roosters.py:220 blueprints/roosters.py:313
+#: blueprints/roosters.py:223 blueprints/roosters.py:316
 msgid "Tijd moet in formaat UU:MM (bijv. 8:05 of 08:05)."
 msgstr "Time must be in format HH:MM (e.g. 8:05 or 08:05)."
 
-#: blueprints/roosters.py:223 blueprints/roosters.py:316
+#: blueprints/roosters.py:226 blueprints/roosters.py:319
 msgid "Naam is verplicht."
 msgstr "Name is required."
 
-#: blueprints/roosters.py:226 blueprints/roosters.py:319
+#: blueprints/roosters.py:229 blueprints/roosters.py:322
 msgid "Kies een geluidsbestand."
 msgstr "Pick an audio file."
 
-#: blueprints/roosters.py:229 blueprints/roosters.py:252
-#: blueprints/roosters.py:322 blueprints/roosters.py:341
+#: blueprints/roosters.py:232 blueprints/roosters.py:255
+#: blueprints/roosters.py:325 blueprints/roosters.py:344
 #, python-format
 msgid "Geluidsbestand '%(bestand)s' bestaat niet."
 msgstr "Audio file '%(bestand)s' does not exist."
 
-#: blueprints/roosters.py:243 blueprints/roosters.py:332
+#: blueprints/roosters.py:246 blueprints/roosters.py:335
 msgid "Waarschuwing: minuten moeten een getal zijn."
 msgstr "Warning: minutes must be a number."
 
-#: blueprints/roosters.py:246 blueprints/roosters.py:335
+#: blueprints/roosters.py:249 blueprints/roosters.py:338
 msgid "Waarschuwing: minuten moeten tussen 0 en 60 liggen."
 msgstr "Warning: minutes must be between 0 and 60."
 
-#: blueprints/roosters.py:249 blueprints/roosters.py:338
-msgid ""
-"Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."
+#: blueprints/roosters.py:252 blueprints/roosters.py:341
+msgid "Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."
 msgstr "Pick a sound for the warning bell, or set 'minutes earlier' to 0."
 
-#: blueprints/roosters.py:281
+#: blueprints/roosters.py:284
 #, python-format
 msgid "Moment toegevoegd aan '%(rooster)s'."
 msgstr "Moment added to '%(rooster)s'."
 
-#: blueprints/roosters.py:355 blueprints/roosters.py:402
+#: blueprints/roosters.py:358 blueprints/roosters.py:405
 msgid "Onbekende regel."
 msgstr "Unknown row."
 
-#: blueprints/roosters.py:377
+#: blueprints/roosters.py:380
 #, python-format
 msgid "Moment '%(naam)s' bijgewerkt in '%(rooster)s'."
 msgstr "Moment '%(naam)s' updated in '%(rooster)s'."
 
-#: blueprints/roosters.py:400
+#: blueprints/roosters.py:403
 #, python-format
 msgid "Moment '%(naam)s' verwijderd uit '%(rooster)s'."
 msgstr "Moment '%(naam)s' deleted from '%(rooster)s'."
 
-#: blueprints/roosters.py:427
+#: blueprints/roosters.py:437
 #, python-format
 msgid "'%(keuze)s' bestaat niet als rooster; overslaan voor %(dag)s."
 msgstr "'%(keuze)s' does not exist as a schedule; skipping for %(dag)s."
 
-#: blueprints/roosters.py:432
+#: blueprints/roosters.py:456
 msgid "Standaardweek opgeslagen."
 msgstr "Default week saved."
+
+#: blueprints/roosters.py:459
+#, python-format
+msgid ""
+"%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster"
+" en volgen nu de nieuwe standaardweek."
+msgstr ""
+"%(n)s date(s) in the calendar were still fixed to the old default "
+"schedule and now follow the new default week."
 
 #: templates/403.html:2 templates/403.html:8
 msgid "Geen toegang"
@@ -356,8 +371,8 @@ msgid ""
 "Je account heeft geen toegang tot deze pagina. Vraag een admin om je "
 "tabbladen aan te passen."
 msgstr ""
-"Your account doesn't have access to this page. Ask an admin to adjust your "
-"tabs."
+"Your account doesn't have access to this page. Ask an admin to adjust "
+"your tabs."
 
 #: templates/403.html:18
 #, python-format
@@ -368,7 +383,7 @@ msgstr "You're signed in as <strong>%(u)s</strong>."
 msgid "Terug naar overzicht"
 msgstr "Back to overview"
 
-#: templates/agenda.html:2 templates/agenda.html:55 templates/base.html:84
+#: templates/agenda.html:2 templates/agenda.html:75 templates/base.html:84
 msgid "Agenda"
 msgstr "Calendar"
 
@@ -404,11 +419,12 @@ msgstr ""
 #: templates/agenda.html:24
 #, python-format
 msgid ""
-"Vakanties importeren voor regio %(vakantieregio)s? De getroffen weken worden"
-" op &quot;Bel uit&quot; gezet (bestaande markeringen blijven staan)."
+"Vakanties importeren voor regio %(vakantieregio)s? De getroffen weken "
+"worden op &quot;Bel uit&quot; gezet (bestaande markeringen blijven "
+"staan)."
 msgstr ""
-"Import holidays for region %(vakantieregio)s? Affected weeks will be set to "
-"&quot;Bell off&quot; (existing marks stay)."
+"Import holidays for region %(vakantieregio)s? Affected weeks will be set "
+"to &quot;Bell off&quot; (existing marks stay)."
 
 #: templates/agenda.html:25
 msgid "Importeren"
@@ -424,8 +440,8 @@ msgid ""
 "overschrijven? Eventuele handmatige aanpassingen aan dat bestand gaan "
 "verloren."
 msgstr ""
-"Fetch holiday data from rijksoverheid.nl and overwrite data/vakanties.json? "
-"Any manual edits to that file will be lost."
+"Fetch holiday data from rijksoverheid.nl and overwrite "
+"data/vakanties.json? Any manual edits to that file will be lost."
 
 #: templates/agenda.html:34
 msgid "Verversen"
@@ -440,13 +456,47 @@ msgstr "Refresh from rijksoverheid.nl"
 msgid ""
 "De daemon ververst dit automatisch ongeveer elke maand. Met de\n"
 "    knop hierboven kun je tussentijds verversen of de eerste keer\n"
-"    ophalen. Status zichtbaar in <a href=\"%(settings_url)s\">Voorkeuren</a>."
+"    ophalen. Status zichtbaar in <a "
+"href=\"%(settings_url)s\">Voorkeuren</a>."
 msgstr ""
 "The daemon refreshes this automatically about once a month. Use\n"
 "    the button above to refresh in between or to fetch for the first\n"
 "    time. Status visible in <a href=\"%(settings_url)s\">Settings</a>."
 
-#: templates/agenda.html:57
+#: templates/agenda.html:51
+msgid "Afwijkingen van de standaardweek"
+msgstr "Deviations from the default week"
+
+#: templates/agenda.html:53
+#, python-format
+msgid ""
+"%(n)s dag(en) in de agenda wijken af van de\n"
+"    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen\n"
+"    weer de standaardweek volgen, wis dan alle afwijkingen.\n"
+"    Weken op <em>Bel uit</em> blijven staan."
+msgstr ""
+"%(n)s day(s) in the calendar deviate from the default week. They are "
+"marked below. To make all days follow the default week again, clear all "
+"deviations. Weeks set to <em>Bell off</em> stay as they are."
+
+#: templates/agenda.html:59
+#, python-format
+msgid ""
+"Alle %(n)s afwijking(en) wissen? Alle dagen volgen daarna weer de "
+"standaardweek. Weken op &quot;Bel uit&quot; blijven staan."
+msgstr ""
+"Clear all %(n)s deviation(s)? All days will follow the default week "
+"again. Weeks set to &quot;Bell off&quot; stay as they are."
+
+#: templates/agenda.html:60
+msgid "Wissen"
+msgstr "Clear"
+
+#: templates/agenda.html:63
+msgid "Alle afwijkingen wissen"
+msgstr "Clear all deviations"
+
+#: templates/agenda.html:77
 msgid ""
 "Wijzig per dag het rooster, of zet een hele week uit. Klik daarna op\n"
 "          <strong>Alles opslaan</strong>."
@@ -454,39 +504,61 @@ msgstr ""
 "Change the schedule per day, or turn a whole week off. Then click\n"
 "          <strong>Save all</strong>."
 
-#: templates/agenda.html:63 templates/agenda.html:128
+#: templates/agenda.html:81
+msgid ""
+"Dagen met <em>(standaardweek)</em> volgen automatisch mee als je\n"
+"          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de\n"
+"          standaardweek."
+msgstr ""
+"Days showing <em>(default week)</em> automatically follow along when you "
+"change the default week. Marked days deviate from the default week."
+
+#: templates/agenda.html:88 templates/agenda.html:167
 msgid "Alles opslaan"
 msgstr "Save all"
 
-#: templates/agenda.html:74 templates/agenda.html:80
+#: templates/agenda.html:99 templates/agenda.html:105
 msgid "Ma"
 msgstr "Mon"
 
-#: templates/agenda.html:74 templates/agenda.html:81
+#: templates/agenda.html:99 templates/agenda.html:106
 msgid "Di"
 msgstr "Tue"
 
-#: templates/agenda.html:74 templates/agenda.html:82
+#: templates/agenda.html:99 templates/agenda.html:107
 msgid "Wo"
 msgstr "Wed"
 
-#: templates/agenda.html:74 templates/agenda.html:83
+#: templates/agenda.html:99 templates/agenda.html:108
 msgid "Do"
 msgstr "Thu"
 
-#: templates/agenda.html:74 templates/agenda.html:84
+#: templates/agenda.html:99 templates/agenda.html:109
 msgid "Vr"
 msgstr "Fri"
 
-#: templates/agenda.html:79
+#: templates/agenda.html:104
 msgid "Week"
 msgstr "Week"
 
-#: templates/agenda.html:85
+#: templates/agenda.html:110
 msgid "Bel uit"
 msgstr "Bell off"
 
-#: templates/agenda.html:117
+#: templates/agenda.html:128
+msgid "Wijkt af van de standaardweek"
+msgstr "Deviates from the default week"
+
+#: templates/agenda.html:137
+#, python-format
+msgid "%(rooster)s (standaardweek)"
+msgstr "%(rooster)s (default week)"
+
+#: templates/agenda.html:139
+msgid "geen bel (standaardweek)"
+msgstr "no bell (default week)"
+
+#: templates/agenda.html:156
 msgid "Uit"
 msgstr "Off"
 
@@ -574,8 +646,8 @@ msgstr "Confirm"
 
 #: templates/gebruikers.html:10
 msgid ""
-"Beheer wie kan inloggen en welke tabbladen elke gebruiker mag zien. Alleen "
-"admins zien deze pagina."
+"Beheer wie kan inloggen en welke tabbladen elke gebruiker mag zien. "
+"Alleen admins zien deze pagina."
 msgstr ""
 "Manage who can sign in and which tabs each user is allowed to see. Only "
 "admins see this page."
@@ -625,8 +697,8 @@ msgstr "Admin"
 
 #: templates/gebruikers.html:80
 msgid ""
-"Admins krijgen automatisch toegang tot alle tabbladen; deze vinkjes worden "
-"dan genegeerd."
+"Admins krijgen automatisch toegang tot alle tabbladen; deze vinkjes "
+"worden dan genegeerd."
 msgstr ""
 "Admins automatically get access to all tabs; these checkboxes are then "
 "ignored."
@@ -673,10 +745,8 @@ msgid "Minstens 8 tekens."
 msgstr "At least 8 characters."
 
 #: templates/gebruikers.html:186
-msgid ""
-"Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles)."
-msgstr ""
-"These checkboxes are ignored for admins (admins always get everything)."
+msgid "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles)."
+msgstr "These checkboxes are ignored for admins (admins always get everything)."
 
 #: templates/gebruikers.html:192 templates/roosters.html:244
 msgid "Aanmaken"
@@ -755,15 +825,16 @@ msgid ""
 "Je gebruikersnaam is meestal <code class=\"sb-code-"
 "mono\">%(admin_user)s</code>."
 msgstr ""
-"Your username is usually <code class=\"sb-code-mono\">%(admin_user)s</code>."
+"Your username is usually <code class=\"sb-code-"
+"mono\">%(admin_user)s</code>."
 
 #: templates/logs.html:10
 msgid ""
-"Overzicht van komende belmomenten, recente bel-events (daemon) en recente "
-"UI-acties."
+"Overzicht van komende belmomenten, recente bel-events (daemon) en recente"
+" UI-acties."
 msgstr ""
-"Overview of upcoming bell moments, recent bell events (daemon) and recent UI"
-" actions."
+"Overview of upcoming bell moments, recent bell events (daemon) and recent"
+" UI actions."
 
 #: templates/logs.html:18
 msgid "Eerstkomende belmomenten"
@@ -906,11 +977,11 @@ msgstr "Add moment"
 #: templates/roosters.html:209
 #, python-format
 msgid ""
-"Rooster &quot;%(naam)s&quot; verwijderen? Dit verwijdert ook alle momenten "
-"in dit rooster."
+"Rooster &quot;%(naam)s&quot; verwijderen? Dit verwijdert ook alle "
+"momenten in dit rooster."
 msgstr ""
-"Delete schedule &quot;%(naam)s&quot;? This also deletes all moments in this "
-"schedule."
+"Delete schedule &quot;%(naam)s&quot;? This also deletes all moments in "
+"this schedule."
 
 #: templates/roosters.html:213
 msgid "Rooster verwijderen"
@@ -934,11 +1005,11 @@ msgstr "Start as a copy of the first schedule"
 
 #: templates/settings.html:10
 msgid ""
-"Pas hier algemene instellingen van de schoolbel aan, zoals volume, maximale "
-"bestandsgrootte en polling-interval."
+"Pas hier algemene instellingen van de schoolbel aan, zoals volume, "
+"maximale bestandsgrootte en polling-interval."
 msgstr ""
-"Adjust general settings of the school bell here, like volume, maximum file "
-"size and polling interval."
+"Adjust general settings of the school bell here, like volume, maximum "
+"file size and polling interval."
 
 #: templates/settings.html:20
 msgid "Belvolume:"
@@ -977,8 +1048,8 @@ msgid ""
 "Taal van de webinterface. Vertalingen worden in een latere update "
 "toegevoegd; voor nu blijft alle tekst Nederlands."
 msgstr ""
-"Language of the web interface. Translations will be added in a later update;"
-" for now all text stays in Dutch."
+"Language of the web interface. Translations will be added in a later "
+"update; for now all text stays in Dutch."
 
 #: templates/settings.html:70
 msgid "Thema"
@@ -1015,12 +1086,15 @@ msgstr "Custom"
 #: templates/settings.html:86
 msgid ""
 "<strong>Standaard</strong> volgt het thema hierboven (Licht of Donker).\n"
-"        <strong>Aangepast</strong> gebruikt de drie kleuren hieronder voor\n"
-"        achtergrond, tabelvulling en navigatiebalk — staat los van Licht/Donker."
+"        <strong>Aangepast</strong> gebruikt de drie kleuren hieronder "
+"voor\n"
+"        achtergrond, tabelvulling en navigatiebalk — staat los van "
+"Licht/Donker."
 msgstr ""
 "<strong>Default</strong> follows the theme above (Light or Dark).\n"
 "        <strong>Custom</strong> uses the three colors below for\n"
-"        background, table fill and navigation bar — independent of Light/Dark."
+"        background, table fill and navigation bar — independent of "
+"Light/Dark."
 
 #: templates/settings.html:98
 msgid "Aangepaste kleuren"
@@ -1043,8 +1117,8 @@ msgid ""
 "Klik op een kleurvak om een andere kleur te kiezen. Wijzigingen worden "
 "direct toegepast bij Opslaan; geen pagina-refresh nodig."
 msgstr ""
-"Click a color box to pick a different color. Changes apply immediately on "
-"Save; no page refresh needed."
+"Click a color box to pick a different color. Changes apply immediately on"
+" Save; no page refresh needed."
 
 #: templates/settings.html:124
 msgid "Schoolvakanties van rijksoverheid.nl ophalen"
@@ -1085,11 +1159,13 @@ msgstr "South"
 #: templates/settings.html:144
 msgid ""
 "Regio die de knop <em>Vakanties importeren</em> op de Agenda\n"
-"        gebruikt om dates uit <code class=\"sb-code-mono\">data/vakanties.json</code>\n"
+"        gebruikt om dates uit <code class=\"sb-code-"
+"mono\">data/vakanties.json</code>\n"
 "        te kiezen."
 msgstr ""
 "Region the <em>Import holidays</em> button on the Calendar uses\n"
-"        to pick dates from <code class=\"sb-code-mono\">data/vakanties.json</code>."
+"        to pick dates from <code class=\"sb-code-"
+"mono\">data/vakanties.json</code>."
 
 #: templates/settings.html:155
 msgid "Bereikbaar via LAN/WiFi"
@@ -1105,11 +1181,12 @@ msgid ""
 "        Let op: dit is een slot op de deur, geen dichte deur; de\n"
 "        netwerkpoort zelf blijft open."
 msgstr ""
-"On: the web interface is reachable for other devices on the network. Off: "
-"only a browser on this device itself gets in; other devices receive 403. The"
-" bell keeps ringing in both modes. Switching this off is only possible from "
-"the device itself — otherwise you would lock yourself out. Note: this is a "
-"lock on the door, not a closed door; the network port itself stays open."
+"On: the web interface is reachable for other devices on the network. Off:"
+" only a browser on this device itself gets in; other devices receive 403."
+" The bell keeps ringing in both modes. Switching this off is only "
+"possible from the device itself — otherwise you would lock yourself out. "
+"Note: this is a lock on the door, not a closed door; the network port "
+"itself stays open."
 
 #: templates/settings.html:178
 msgid "Status vakantie-scrape"
@@ -1165,16 +1242,16 @@ msgid ""
 "LAN/WiFi-toegang uitschakelen? Andere apparaten kunnen de webinterface "
 "daarna niet meer bereiken."
 msgstr ""
-"Disable LAN/WiFi access? Other devices will no longer be able to reach the "
-"web interface."
+"Disable LAN/WiFi access? Other devices will no longer be able to reach "
+"the web interface."
 
 #: templates/standaardweek.html:10
 msgid ""
-"Kies per weekdag een standaardrooster. De <strong>Agenda</strong> per datum "
-"overschrijft deze keuze wanneer ingesteld."
+"Kies per weekdag een standaardrooster. De <strong>Agenda</strong> per "
+"datum overschrijft deze keuze wanneer ingesteld."
 msgstr ""
-"Pick a default schedule per weekday. The <strong>Calendar</strong> per date "
-"overrides this choice when set."
+"Pick a default schedule per weekday. The <strong>Calendar</strong> per "
+"date overrides this choice when set."
 
 #: templates/standaardweek.html:22
 msgid "Dag"
@@ -1190,7 +1267,12 @@ msgstr "— none —"
 
 #~ msgid ""
 #~ "Na wijzigingen: herlaad de daemon met\n"
-#~ "  <code class=\"sb-code-mono\">sudo systemctl kill -s HUP schoolbell-daemon.service</code>."
+#~ "  <code class=\"sb-code-mono\">sudo "
+#~ "systemctl kill -s HUP schoolbell-"
+#~ "daemon.service</code>."
 #~ msgstr ""
 #~ "After changes: reload the daemon with\n"
-#~ "  <code class=\"sb-code-mono\">sudo systemctl kill -s HUP schoolbell-daemon.service</code>."
+#~ "  <code class=\"sb-code-mono\">sudo "
+#~ "systemctl kill -s HUP schoolbell-"
+#~ "daemon.service</code>."
+

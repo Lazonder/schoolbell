@@ -46,6 +46,26 @@
 </div>
 {% endif %}
 
+{% if aantal_afwijkingen %}
+<div class="sb-card sb-card--section">
+  <h2 class="sb-card__title">{{ _('Afwijkingen van de standaardweek') }}</h2>
+  <p class="sb-help">
+    {% trans n=aantal_afwijkingen %}{{ n }} dag(en) in de agenda wijken af van de
+    standaardweek. Ze zijn hieronder gemarkeerd. Wil je dat alle dagen
+    weer de standaardweek volgen, wis dan alle afwijkingen.
+    Weken op <em>Bel uit</em> blijven staan.{% endtrans %}
+  </p>
+  <form method="post" action="{{ url_for('agenda.afwijkingen_wissen') }}" class="inline"
+        data-confirm="{% trans n=aantal_afwijkingen %}Alle {{ n }} afwijking(en) wissen? Alle dagen volgen daarna weer de standaardweek. Weken op &quot;Bel uit&quot; blijven staan.{% endtrans %}"
+        data-confirm-button="{{ _('Wissen') }}">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <button type="submit" class="sb-btn sb-btn--ghost">
+      {{ _('Alle afwijkingen wissen') }}
+    </button>
+  </form>
+</div>
+{% endif %}
+
 <div class="card sb-card sb-card--section">
   <form method="post" action="{{ url_for('agenda.agenda') }}">
     <input type="hidden" name="_action" value="bulk_save">
@@ -56,6 +76,11 @@
         <p class="sb-help">
           {% trans %}Wijzig per dag het rooster, of zet een hele week uit. Klik daarna op
           <strong>Alles opslaan</strong>.{% endtrans %}
+        </p>
+        <p class="sb-help">
+          {% trans %}Dagen met <em>(standaardweek)</em> volgen automatisch mee als je
+          de standaardweek wijzigt. Gemarkeerde dagen wijken af van de
+          standaardweek.{% endtrans %}
         </p>
       </div>
       <div class="agenda-actions">
@@ -94,14 +119,28 @@
               </td>
 
               {% for d in wk.days %}
-                <td class="cell">
+                {#
+                  d.selected == "" means: no deviation, this day follows
+                  the standaardweek. Any other value is a deviation and
+                  gets the agenda-cell--afwijking marker.
+                #}
+                <td class="cell{{ ' agenda-cell--afwijking' if d.selected else '' }}"
+                    {%- if d.selected %} title="{{ _('Wijkt af van de standaardweek') }}"{% endif %}>
                   <span class="agenda-day-label">{{ dagnamen[loop.index0] }}</span>
                   <select name="day[{{ d.iso }}]"
                           class="sb-select agenda-select"
                           {{ 'disabled' if wk.off else '' }}>
                     {% for value, label in opties %}
                       <option value="{{ value }}" {{ 'selected' if value == d.selected else '' }}>
-                        {{ label }}
+                        {%- if value == "" -%}
+                          {%- if d.std -%}
+                            {{ _('%(rooster)s (standaardweek)', rooster=d.std) }}
+                          {%- else -%}
+                            {{ _('geen bel (standaardweek)') }}
+                          {%- endif -%}
+                        {%- else -%}
+                          {{ label }}
+                        {%- endif -%}
                       </option>
                     {% endfor %}
                   </select>
