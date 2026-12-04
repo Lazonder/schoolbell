@@ -279,6 +279,62 @@ def speel_bel(bestand: str, naam: str = "", tijd: str = ""):
         log_bell_event({"status": "error", "naam": naam, "tijd": tijd,
                         "bestand": bestand, "message": str(e)})
 
+# === Late bells ===
+
+# A bell that would ring more than this many seconds after its planned
+# time is skipped. When the computer was asleep (suspend) or frozen,
+# the `schedule` library runs every job it missed as soon as it wakes
+# up. Without this limit, all bells of the morning would ring at once,
+# in the middle of a lesson. Two minutes is plenty for normal delays:
+# the main loop checks for due jobs once per second.
+MAX_BELL_DELAY_SEC = 120
+
+
+def _seconds_late(tijd: str, now: datetime) -> float | None:
+    """How many seconds after its planned time does this bell ring now?
+
+    ``tijd`` is the planned clock time ("HH:MM"). The planned moment is
+    that clock time today, unless that is still in the future: then the
+    bell must be from yesterday (the computer slept through midnight).
+    Returns None when ``tijd`` is not a valid time.
+
+    Examples, with now = 10:05 today:
+      "08:30" -> 5700.0 (95 minutes late)
+      "23:59" -> 36360.0 (yesterday 23:59, 10 hours 6 minutes late)
+    """
+    try:
+        planned_time = datetime.strptime(tijd, "%H:%M").time()
+    except (TypeError, ValueError):
+        return None
+    planned = datetime.combine(now.date(), planned_time)
+    if planned > now:
+        planned -= timedelta(days=1)
+    return (now - planned).total_seconds()
+
+
+def bel_op_tijd(bestand: str, naam: str = "", tijd: str = "", now: datetime | None = None):
+    """The job that `schedule` runs at a bell moment.
+
+    Rings the bell with speel_bel(), unless the bell is more than
+    MAX_BELL_DELAY_SEC too late. A skipped bell is written to the
+    Logboek with status "missed", so the admin can see what happened.
+    ``now`` can be passed in by tests; normally it is the current time.
+    """
+    if now is None:
+        now = datetime.now()
+    late = _seconds_late(tijd, now)
+    if late is not None and late > MAX_BELL_DELAY_SEC:
+        msg = (
+            f"Bell skipped: {int(late // 60)} min too late "
+            f"(was the computer asleep or busy?)"
+        )
+        print(f"[WARN] {naam or tijd}: {msg}")
+        log_bell_event({"status": "missed", "naam": naam, "tijd": tijd,
+                        "bestand": bestand, "message": msg})
+        return
+    speel_bel(bestand, naam=naam, tijd=tijd)
+
+
 # === Schedule / reschedule ===
 
 # This daemon runs two threads (two tasks executing at the same time
@@ -316,10 +372,11 @@ def plan_job_at(hhmm: str, audio_file: str, label: str = ""):
     except ValueError:
         print(f"[WARN] Invalid time format (HH:MM) for job: {hhmm} ({label})")
         return
-    # Also pass name and time to speel_bel for clean logging
+    # bel_op_tijd checks that the bell is not far too late, then calls
+    # speel_bel. Name and time are passed along for clean logging.
     with _schedule_lock:
         schedule.every().day.at(hhmm).do(
-            speel_bel, bestand=audio_file, naam=label, tijd=hhmm
+            bel_op_tijd, bestand=audio_file, naam=label, tijd=hhmm
         ).tag('bells')
     lbl = f" ({label})" if label else ""
     print(f"[PLAN] {hhmm} → {audio_file}{lbl}")

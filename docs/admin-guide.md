@@ -593,6 +593,15 @@ logs in; the test button runs later, while you are logged in. Check:
 
 Re-running `sudo ./install.sh` sets the first three.
 
+### Logboek shows "missed"
+
+A bell more than two minutes after its planned time is skipped and
+logged with status `missed` ("Bell skipped: N min too late"). This
+happens when the computer was asleep or frozen. Without this check,
+all bells missed during sleep would ring at once when the computer
+wakes up. If you see `missed`, make sure the machine never suspends
+(laptop: see the laptop check at the end of `install.sh`).
+
 `logrotate` is configured for:
 
 * periodic rotation
