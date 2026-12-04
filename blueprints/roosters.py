@@ -197,7 +197,12 @@ def delete_rooster(rooster):
         # new file, never partial. The check is best-effort against
         # very recent writes, not a guarantee.
         stdweek = wi.load_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj())
-        dagplanning = wi.load_json(wi.DAGPLANNING_PATH, default_dagplanning_obj())
+        # Only dates from today onwards count. Dates in the past stay in
+        # dagplanning.json until the next agenda save removes them, but
+        # nobody needs them any more: they must not block the delete.
+        dagplanning = prune_past_dates(
+            wi.load_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()), date.today()
+        )
 
         gebruikt_in_stdweek = [dag for dag, r in stdweek.items() if r == rooster]
         gebruikt_in_dagplanning = sorted(d for d, r in dagplanning.items() if r == rooster)
