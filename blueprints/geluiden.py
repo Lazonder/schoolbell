@@ -274,12 +274,22 @@ def geluiden_delete():
     # daemon would later log 'File not found' when that bell tried
     # to ring. The bell wouldn't go off and the user wouldn't know
     # why. Mirrors the same pattern as delete_rooster.
+    # A moment uses a sound in two ways: as the bell itself ('bestand')
+    # and as the optional warning bell a few minutes earlier
+    # ('warn_bestand'). Both count. An earlier version only checked
+    # 'bestand', so you could delete a warning sound that was still in
+    # use; that warning bell then silently stopped ringing.
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
     used_by = []
     for rooster_naam, momenten in roosters.items():
         for m in momenten:
-            if (m.get("bestand") or "") == name:
-                used_by.append(f"{rooster_naam}: {m.get('tijd','??:??')} {m.get('naam','')}".rstrip())
+            als_bel = (m.get("bestand") or "") == name
+            als_waarschuwing = (m.get("warn_bestand") or "") == name
+            if als_bel or als_waarschuwing:
+                regel = f"{rooster_naam}: {m.get('tijd','??:??')} {m.get('naam','')}".rstrip()
+                if als_waarschuwing and not als_bel:
+                    regel += f" ({_('Waarschuwing')})"
+                used_by.append(regel)
                 break  # one mention per rooster is enough
     if used_by:
         voorb = "; ".join(used_by[:3])
