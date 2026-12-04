@@ -346,6 +346,9 @@ reaches all those dates at once.
   that only held a copy of the old rooster follow the new one.
 - *Alle afwijkingen wissen* on the agenda page removes every
   deviation. Weeks marked *Bel uit* (`data/weken_uit.json`) stay.
+- The agenda page shows 52 weeks. Saving it only changes the *Bel uit*
+  boxes of those weeks. Weeks further ahead (for example holidays of
+  next school years from *Vakanties importeren*) stay as they are.
 
 Older versions of the agenda page stored the standaardweek rooster as
 a deviation for every visible day on each save. That is why a changed

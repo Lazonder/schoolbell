@@ -29,6 +29,7 @@ from flask_babel import format_date, gettext as _
 
 import webinterface as wi
 from core.dates import (
+    iso_week_key,
     iso_weeks_with_weekday_in_range,
     keep_only_deviations,
     prune_past_dates,
@@ -119,7 +120,7 @@ def agenda():
         # writes more than one file must use the same order: alphabetical
         # by file name.
         with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag), \
-             wi.locked_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj()) as (_wk_state, save_wk):
+             wi.locked_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj()) as (wk_state, save_wk):
 
             updated_dagplanning = dag_state.copy()
             for key in request.form.keys():
@@ -139,17 +140,33 @@ def agenda():
                     else:
                         flash(_("Ongeldig rooster voor %(datum)s: '%(waarde)s' bestaat niet. Overgeslagen.", datum=datum, waarde=waarde))
 
-            # Update weeks off
+            # Update weeks off.
+            # Only the 52 weeks on the screen have a checkbox, so only
+            # those weeks can change here. Weeks further ahead are kept
+            # as they are: 'Vakanties importeren' marks the holidays of
+            # about five school years, and an earlier version of this
+            # code threw away everything after week 52 on every save.
+            # Weeks that are already over are removed; nobody needs them.
+            # Week keys look like "2026-W49", so comparing them as text
+            # puts them in the right order (year first, then week).
             today = date.today()
             first_monday = today - timedelta(days=today.weekday())
             weeks_list = [first_monday + timedelta(weeks=i) for i in range(52)]
+            this_week = iso_week_key(today)
 
-            new_weken_uit = {}
+            new_weken_uit = {
+                wk_key: True
+                for wk_key, uit in wk_state.items()
+                if uit and wk_key >= this_week
+            }
             for wk_start in weeks_list:
-                y, w, _w = wk_start.isocalendar()
-                wk_key = f"{y}-W{w:02d}"
+                wk_key = iso_week_key(wk_start)
                 if f"week_off[{wk_key}]" in request.form:
                     new_weken_uit[wk_key] = True
+                else:
+                    # Checkbox on the screen is not ticked: the bell rings
+                    # in this week again.
+                    new_weken_uit.pop(wk_key, None)
 
             # Drop dagplanning entries from the past so the file doesn't
             # grow unbounded. Done at save time (rather than via a cron)
