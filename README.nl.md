@@ -18,8 +18,11 @@ beschikbaar in het Nederlands, Engels, Duits en Frans.
 **Roosters**: je maakt een of meer *roosters*. Een rooster is een
 lijst van momenten — elk moment heeft een tijd, een naam zoals
 "Begin van de les" of "Lunchpauze", en een geluidsbestand. Je kunt
-een ander rooster aan elke weekdag koppelen, of voor één specifieke
-datum een uitzondering maken.
+een ander rooster aan elke weekdag koppelen (de *standaardweek*), of
+in de *agenda* voor één specifieke datum een uitzondering maken.
+Dagen zonder uitzondering volgen de standaardweek: als je die
+wijzigt, verandert de hele agenda mee. Uitzonderingen zijn in de
+agenda gemarkeerd.
 
 **Geluiden**: je kunt eigen mp3 / wav / ogg-bestanden uploaden via
 de webpagina en kiezen welk geluid bij elk moment hoort. Elk moment

@@ -424,12 +424,16 @@ def standaardweek():
         # currently known roosters. The lock on standaardweek is what
         # protects us from concurrent saves of the standard week itself.
         roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
-        # Two files: the standaardweek itself, and dagplanning.json so
-        # the agenda can follow the change. Lock order dagplanning ->
-        # standaardweek (alphabetical by path), the same order as every
-        # other multi-file writer, so concurrent requests can't deadlock.
+        # We write two files: the standaardweek itself, and
+        # dagplanning.json so the agenda can follow the change. Lock
+        # dagplanning first and the standaardweek second (alphabetical by
+        # file name). All code that writes more than one file uses this
+        # order. That way two requests can never each wait for a lock the
+        # other one holds (a "deadlock").
         with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag), \
              wi.locked_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj()) as (std, save):
+            # Copy the old week before we change std, so we still know
+            # what it was.
             oude_std = dict(std)
             for key, label in WEEKDAYS:
                 keuze = (request.form.get(f"rooster_{key}") or "").strip()
@@ -439,9 +443,11 @@ def standaardweek():
                 std[key] = keuze
             save(std)
 
-            # Agenda dates that only held a copy of the old standaardweek
-            # now follow the new one; real deviations (study days, a
-            # silent Friday, ...) stay. See follow_standaardweek_change.
+            # Dates in the agenda that only held a copy of the old
+            # standaardweek now follow the new one. Real deviations (a
+            # study day, a Friday without a bell, ...) stay. Dates in the
+            # past are removed first; nobody needs them any more.
+            # See follow_standaardweek_change in core/dates.py.
             nieuwe_dag, gevolgd = follow_standaardweek_change(
                 prune_past_dates(dag_state, date.today()), oude_std, std
             )

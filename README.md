@@ -18,8 +18,11 @@ in Dutch, English, German and French.
 **Schedules**: you make one or more *schedules* (the Dutch word
 "rooster"). A schedule is a list of moments — each moment has a
 time, a name like "Start of class" or "Lunch break", and a sound
-file. You can assign a different schedule to every weekday, or
-override one specific date.
+file. You can assign a different schedule to every weekday (the
+*default week*, "standaardweek"), or override one specific date in
+the *calendar* ("agenda"). Dates without an override follow the
+default week: change it, and the whole calendar changes along.
+Overrides are highlighted in the calendar.
 
 **Sounds**: upload your own mp3 / wav / ogg files through the web
 page and pick which one rings at each moment. Each moment can also

@@ -157,21 +157,22 @@ def prune_past_dates(dagplanning: dict, today: date) -> dict:
 
 
 
-def is_redundant_override(d: date, value, standaardweek: dict) -> bool:
-    """Does this dagplanning value for date d say the same as the standaardweek?
+def repeats_standaardweek(d: date, value, standaardweek: dict) -> bool:
+    """Check if an agenda entry says the same thing as the standaardweek.
 
-    The agenda should only store *deviations* from the standaardweek.
-    An entry that repeats what the standaardweek already says is not
-    a deviation, it is a frozen copy. Frozen copies are harmful: when
-    the standaardweek changes later, they keep the old rooster alive
-    on those dates.
+    ``value`` is what dagplanning.json stores for date ``d``. The agenda
+    should only store *deviations*: days that are different from the
+    standaardweek, like a study day or a Friday without a bell. An
+    entry that just repeats the standaardweek is a copy. Copies cause
+    trouble: if you change the standaardweek later, the copy still
+    holds the old rooster, so that date does not change along.
 
-    Cases:
-      - ""   (legacy 'no override')         -> always redundant
-      - None (explicit silence, 'geen bel') -> redundant only when the
-        standaardweek has no rooster for that weekday either
-      - "<rooster>"                         -> redundant when it is the
-        same rooster as the standaardweek for that weekday
+    There are three kinds of values:
+      - ""           an old way of writing "no deviation" -> always a copy
+      - None         "geen bel" (no bell) on this date -> a copy only if
+                     the standaardweek has no rooster on that weekday either
+      - "<rooster>"  a rooster name -> a copy if the standaardweek plays
+                     the same rooster on that weekday
     """
     std = (standaardweek or {}).get(weekday_key(d), "") or ""
     if value is None:
@@ -181,16 +182,18 @@ def is_redundant_override(d: date, value, standaardweek: dict) -> bool:
     return value == std
 
 
-def drop_redundant_overrides(dagplanning: dict, standaardweek: dict) -> dict:
-    """Return a copy of dagplanning with only the real deviations left.
+def keep_only_deviations(dagplanning: dict, standaardweek: dict) -> dict:
+    """Return a new dagplanning with all copies of the standaardweek removed.
 
-    Removes every entry that just repeats the standaardweek (see
-    ``is_redundant_override``). The effective rooster for every date
-    stays exactly the same; only the useless copies disappear, so
-    those dates follow the standaardweek again when it changes.
+    A copy is an entry for which ``repeats_standaardweek`` is True.
+    Removing a copy does not change which rooster plays on that date
+    today. It does make the date follow the standaardweek again when
+    someone changes the standaardweek later.
 
-    Keys that don't parse as ISO dates are kept, for the same reason
-    as in ``prune_past_dates``: surface garbage, don't hide it.
+    Keys that are not a valid date (YYYY-MM-DD) are kept as they are.
+    Same reason as in ``prune_past_dates``: if the file contains
+    something strange, we want people to see it, not to delete it
+    without telling anyone.
     """
     keep = {}
     for k, v in dagplanning.items():
@@ -199,26 +202,30 @@ def drop_redundant_overrides(dagplanning: dict, standaardweek: dict) -> dict:
         except (TypeError, ValueError):
             keep[k] = v
             continue
-        if not is_redundant_override(d, v, standaardweek):
+        if not repeats_standaardweek(d, v, standaardweek):
             keep[k] = v
     return keep
 
 
 def follow_standaardweek_change(dagplanning: dict, old_std: dict, new_std: dict) -> tuple[dict, int]:
-    """Update dagplanning after the standaardweek changed from old_std to new_std.
+    """Make the agenda follow a change in the standaardweek.
 
-    Returns ``(new_dagplanning, followed)``:
-      - Entries that were a copy of the OLD standaardweek on a weekday
-        that changed are removed, so those dates follow the new
-        standaardweek. ``followed`` counts them. Older versions of the
-        agenda page wrote such copies for every visible day on each
-        save, which is why a changed standaardweek did not show up in
-        the agenda.
-      - Entries that are now identical to the NEW standaardweek are
-        removed too. They are no longer deviations, and removing them
-        does not change which rooster plays.
-      - Every other entry is a real deviation (a study day, a silent
-        Friday, ...) and is kept as it is.
+    Call this after the standaardweek changed from ``old_std`` to
+    ``new_std``. It returns two things: the new dagplanning, and the
+    number of dates that now follow the new standaardweek.
+
+    What happens to each entry:
+      - It is a copy of the OLD standaardweek, on a weekday that
+        changed: it is removed, so the date follows the new
+        standaardweek. These are the dates we count. Older versions
+        of the agenda page saved such copies for every day on the
+        screen. That is why a changed standaardweek did not show up
+        in the agenda.
+      - It is now the same as the NEW standaardweek: it is removed as
+        well. It is no longer a deviation, and the same rooster keeps
+        playing.
+      - Anything else is a real deviation (a study day, a Friday
+        without a bell, ...) and stays as it is.
     """
     keep = {}
     followed = 0
@@ -229,15 +236,16 @@ def follow_standaardweek_change(dagplanning: dict, old_std: dict, new_std: dict)
             keep[k] = v
             continue
         if v == "":
-            # Legacy 'no override': it already followed the standaardweek.
+            # Old way of writing "no deviation": this date already
+            # follows the standaardweek, so the entry can go.
             continue
         wk = weekday_key(d)
         old_name = (old_std or {}).get(wk, "") or ""
         new_name = (new_std or {}).get(wk, "") or ""
-        if old_name != new_name and is_redundant_override(d, v, old_std):
+        if old_name != new_name and repeats_standaardweek(d, v, old_std):
             followed += 1
             continue
-        if is_redundant_override(d, v, new_std):
+        if repeats_standaardweek(d, v, new_std):
             continue
         keep[k] = v
     return keep, followed

@@ -7,8 +7,8 @@ extra POST-only routes around it pull holiday data from
 rijksoverheid.nl and apply it.
 
   GET/POST /agenda                    — render + bulk save
-  POST     /agenda/afwijkingen-wissen — drop every day override, so
-                                        all dates follow the
+  POST     /agenda/afwijkingen-wissen — remove all deviations, so
+                                        every date follows the
                                         standaardweek again
   POST     /agenda/import-vakanties   — turn vakanties.json into
                                         weken_uit entries
@@ -29,10 +29,10 @@ from flask_babel import format_date, gettext as _
 
 import webinterface as wi
 from core.dates import (
-    drop_redundant_overrides,
-    is_redundant_override,
     iso_weeks_with_weekday_in_range,
+    keep_only_deviations,
     prune_past_dates,
+    repeats_standaardweek,
     weekday_key,
 )
 from core.rooster import (
@@ -97,10 +97,10 @@ def agenda():
     #   ""    -> follow standaardweek (drops any existing override)
     #   !off  -> explicit silence override (saved as null in dagplanning)
     #   <r>   -> override to rooster <r>
-    # The label of the "" option differs per weekday ('normaal
-    # (standaardweek)'), so the template builds it from day.std and
-    # the label here is just a placeholder. The rooster name comes
-    # first because narrow selects cut off the end of the label.
+    # The text of the "" option is different for every weekday (for
+    # example 'normaal (standaardweek)'), so the template makes it from
+    # day.std. The empty text here is only a stand-in. The rooster name
+    # comes first because a narrow dropdown cuts off the end of the text.
     opties = (
         [("", ""),
          (DAGPLANNING_SILENT_FORM_VALUE, _("— geen bel —"))]
@@ -112,10 +112,12 @@ def agenda():
         # Two files are written here: dagplanning.json and weken_uit.json.
         # We acquire both locks. The order (dagplanning first, weken_uit
         # second) is fixed across all writers, so there's no risk of
-        # deadlock between concurrent requests. The standaardweek save
-        # (blueprints/roosters.py) is the other multi-file write path;
-        # it also takes dagplanning first. Keep this alphabetical-by-path
-        # lock order for any new multi-file writer.
+        # deadlock between concurrent requests. (A deadlock is when two
+        # requests each wait for a lock the other one holds, forever.)
+        # Saving the standaardweek (blueprints/roosters.py) also writes
+        # two files and also locks dagplanning first. Any new code that
+        # writes more than one file must use the same order: alphabetical
+        # by file name.
         with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag), \
              wi.locked_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj()) as (_wk_state, save_wk):
 
@@ -156,15 +158,16 @@ def agenda():
             # the least surprising moment to lose stale data.
             updated_dagplanning = prune_past_dates(updated_dagplanning, today)
 
-            # Keep only real deviations from the standaardweek. A day
-            # whose dropdown shows the same rooster as the standaardweek
-            # is not an exception, and storing it would freeze today's
-            # standaardweek into the agenda: a later change of the
-            # standaardweek would then not reach those dates. This also
-            # cleans up such frozen copies written by older versions of
-            # this page (they rendered the standaardweek rooster as the
-            # selected option, so every save stored it for every day).
-            updated_dagplanning = drop_redundant_overrides(updated_dagplanning, standaardweek)
+            # Only keep real deviations from the standaardweek. If a day's
+            # dropdown shows the same rooster as the standaardweek, that
+            # day is not an exception. Storing it anyway would "freeze"
+            # today's standaardweek into the agenda: if someone changes
+            # the standaardweek later, these dates would keep the old
+            # rooster. This line also removes such frozen copies that
+            # older versions of this page saved. (Those versions showed
+            # the standaardweek rooster as the chosen option, so every
+            # save stored it for every day on the screen.)
+            updated_dagplanning = keep_only_deviations(updated_dagplanning, standaardweek)
 
             save_dag(updated_dagplanning)
             save_wk(new_weken_uit)
@@ -195,10 +198,11 @@ def agenda():
           - rooster override                                 -> rooster name
           - no override -> "" ('<rooster> (standaardweek)')
 
-        An entry that just repeats the standaardweek counts as 'no
-        override' (see is_redundant_override). Showing it as a rooster
-        choice would make the next save store it again, which is the
-        bug that kept the agenda from following a changed standaardweek.
+        An entry that only repeats the standaardweek counts as 'no
+        override' (see repeats_standaardweek). If we showed it as a
+        chosen rooster, the next save would store it again. That was
+        the bug that stopped the agenda from following a changed
+        standaardweek.
 
         Note: this does its own lookup (not via the shared helper)
         because it needs to distinguish 'silence override' from 'no
@@ -207,7 +211,7 @@ def agenda():
         d_iso = d.isoformat()
         if d_iso in dagplanning:
             v = dagplanning[d_iso]
-            if not is_redundant_override(d, v, standaardweek):
+            if not repeats_standaardweek(d, v, standaardweek):
                 return DAGPLANNING_SILENT_FORM_VALUE if v is None else v
         return ""
 
@@ -238,11 +242,11 @@ def agenda():
             ]
         })
 
-    # How many future dates deviate from the standaardweek. Shown with
-    # the 'Alle afwijkingen wissen' button; counted over the whole
-    # file, not only the 52 weeks on screen.
+    # How many dates from today onwards are different from the
+    # standaardweek. Shown next to the 'Alle afwijkingen wissen' button.
+    # We count the whole file, not only the 52 weeks on the screen.
     aantal_afwijkingen = len(
-        drop_redundant_overrides(prune_past_dates(dagplanning, today), standaardweek)
+        keep_only_deviations(prune_past_dates(dagplanning, today), standaardweek)
     )
 
     s = Settings.load()
@@ -262,20 +266,21 @@ def agenda():
 @agenda_bp.route("/agenda/afwijkingen-wissen", methods=["POST"])
 @wi.tab_required("agenda")
 def afwijkingen_wissen():
-    """Remove every day override, so all dates follow the standaardweek.
+    """Remove all deviations, so every date follows the standaardweek again.
 
-    Escape hatch for agendas that are full of stale entries, for
-    example copies of an old standaardweek written by earlier versions
-    of the agenda page. Weeks marked 'Bel uit' live in a separate file
+    Useful when the agenda is full of old entries, for example copies
+    of an old standaardweek that earlier versions of the agenda page
+    saved. Weeks marked 'Bel uit' are stored in another file
     (weken_uit.json) and are not touched.
     """
     wi.ensure_dirs()
     standaardweek = wi.load_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj())
     with wi.locked_json(wi.DAGPLANNING_PATH, default_dagplanning_obj()) as (dag_state, save_dag):
-        # Count what the user could see as a deviation, so the flash
-        # matches the number shown on the page before the click.
+        # Count the deviations the same way the page does, so the
+        # message after the click shows the same number as the page
+        # showed before the click.
         aantal = len(
-            drop_redundant_overrides(prune_past_dates(dag_state, date.today()), standaardweek)
+            keep_only_deviations(prune_past_dates(dag_state, date.today()), standaardweek)
         )
         save_dag(default_dagplanning_obj())
 
