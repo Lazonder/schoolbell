@@ -62,6 +62,30 @@ def _bestand_bestaat(name: str) -> bool:
     return p is not None and os.path.isfile(p)
 
 
+def _is_same_moment(moment: dict) -> bool:
+    """Is this still the moment the user saw on their page?
+
+    Edit and delete find a moment by its position in the list
+    (``index``). If someone added or removed a moment in the meantime,
+    or the user works in an old browser tab, that position can point to
+    a different moment now. So the page also sends the time and name of
+    the row the user clicked (``oud_tijd`` and ``oud_naam``). If they
+    don't match the moment at that position, we refuse instead of
+    changing or deleting the wrong moment.
+
+    A form without these fields (a page opened before this check
+    existed) is let through, so it keeps working as before.
+    """
+    oud_tijd = request.form.get("oud_tijd")
+    oud_naam = request.form.get("oud_naam")
+    if oud_tijd is None and oud_naam is None:
+        return True
+    return (
+        (moment.get("tijd") or "") == (oud_tijd or "").strip()
+        and (moment.get("naam") or "") == (oud_naam or "").strip()
+    )
+
+
 # -- Roosters --
 @roosters_bp.route("/roosters", methods=["GET"])
 @wi.tab_required("roosters")
@@ -357,6 +381,9 @@ def edit_moment(rooster, index):
         if not (0 <= index < len(moments)):
             flash(_("Onbekende regel."))
             return redirect(url_for("roosters.roosters"))
+        if not _is_same_moment(moments[index]):
+            flash(_("Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw."))
+            return redirect(url_for("roosters.roosters"))
 
         old_moment = moments[index]
         moments[index] = new_moment
@@ -387,7 +414,9 @@ def delete_moment(rooster, index):
     """Remove one bell moment from a rooster.
 
     ``index`` is the position of the moment in the list (0 = first).
-    If the index is out of range, a warning is shown and nothing is deleted.
+    If the index is out of range, or the moment at that position is not
+    the one the user saw (see _is_same_moment), a warning is shown and
+    nothing is deleted.
     """
     wi.ensure_dirs()
     with wi.locked_json(wi.ROOSTERS_PATH, default_roosters_obj()) as (roosters, save):
@@ -395,7 +424,9 @@ def delete_moment(rooster, index):
             flash(_("Onbekend rooster."))
             return redirect(url_for("roosters.roosters"))
         moments = roosters[rooster]
-        if 0 <= index < len(moments):
+        if 0 <= index < len(moments) and not _is_same_moment(moments[index]):
+            flash(_("Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw."))
+        elif 0 <= index < len(moments):
             removed = moments.pop(index)
             roosters[rooster] = normalize_and_sort_moments(moments)
             save(roosters)

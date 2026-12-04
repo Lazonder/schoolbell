@@ -408,6 +408,10 @@ TRANSLATIONS: dict[str, str] = {
         '%(n)s Abweichung(en) gelöscht. Alle Tage folgen wieder der Standardwoche.',
     '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
         '%(n)s Tag(e) im Kalender waren noch auf den alten Standard-Stundenplan festgelegt und folgen jetzt der neuen Standardwoche.',
+
+    # Stale page check — blueprints/roosters.py
+    'Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw.':
+        'Dieser Stundenplan wurde inzwischen geändert. Prüfen Sie die aktualisierte Liste und versuchen Sie es erneut.',
 }
 
 

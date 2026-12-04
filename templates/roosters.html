@@ -39,6 +39,11 @@
                             action="{{ url_for('roosters.edit_moment', rooster=naam, index=loop.index0) }}"
                             class="add-form">
                         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                        {# Time and name of this row as the user sees it.
+                           The server checks them, so an old page can't
+                           change or delete a different moment. #}
+                        <input type="hidden" name="oud_tijd" value="{{ m.tijd }}">
+                        <input type="hidden" name="oud_naam" value="{{ m.naam }}">
 
                         <div class="line1">
                           <input name="tijd"
@@ -128,6 +133,11 @@
                             data-confirm="{% trans tijd=m.tijd, naam=m.naam %}Moment {{ tijd }} ({{ naam }}) verwijderen?{% endtrans %}"
                             data-confirm-button="{{ _('Verwijderen') }}">
                         <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+                        {# Time and name of this row as the user sees it.
+                           The server checks them, so an old page can't
+                           change or delete a different moment. #}
+                        <input type="hidden" name="oud_tijd" value="{{ m.tijd }}">
+                        <input type="hidden" name="oud_naam" value="{{ m.naam }}">
                         <button type="submit"
                                 class="sb-btn sb-btn--danger sb-btn--icon"
                                 title="{{ _('Verwijder dit moment') }}">

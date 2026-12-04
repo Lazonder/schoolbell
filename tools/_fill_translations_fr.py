@@ -408,6 +408,10 @@ TRANSLATIONS: dict[str, str] = {
         '%(n)s écart(s) effacé(s). Tous les jours suivent à nouveau la semaine type.',
     '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
         "%(n)s date(s) du calendrier étaient encore fixées sur l'ancien horaire type et suivent maintenant la nouvelle semaine type.",
+
+    # Stale page check — blueprints/roosters.py
+    'Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw.':
+        'Cet horaire a été modifié entre-temps. Vérifiez la liste mise à jour et réessayez.',
 }
 
 

@@ -395,6 +395,10 @@ TRANSLATIONS: dict[str, str] = {
         '%(n)s deviation(s) cleared. All days follow the default week again.',
     '%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster en volgen nu de nieuwe standaardweek.':
         '%(n)s date(s) in the calendar were still fixed to the old default schedule and now follow the new default week.',
+
+    # Stale page check — blueprints/roosters.py
+    'Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw.':
+        'This schedule has changed in the meantime. Check the updated list and try again.',
 }
 
 
