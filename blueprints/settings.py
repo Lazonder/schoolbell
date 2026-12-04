@@ -41,6 +41,20 @@ settings_bp = Blueprint("settings", __name__)
 _CSS_HEX_COLOR_RE = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
 
+def _int_field(payload: dict, key: str) -> int:
+    """Read a whole number from the payload, or stop with error 400.
+
+    int() raises an error for text like "abc" (ValueError) or for a
+    list or null (TypeError). Before this helper that error became a
+    500 "server error", which looks like the server is broken. A 400
+    "bad request" tells the sender that their input is wrong.
+    """
+    try:
+        return int(payload[key])
+    except (TypeError, ValueError):
+        abort(400, f"{key} must be a whole number")
+
+
 def _apply_settings_payload(s: Settings, payload: dict) -> None:
     """Mutate `s` in place from `payload`, validating each field.
 
@@ -50,17 +64,17 @@ def _apply_settings_payload(s: Settings, payload: dict) -> None:
     is left untouched. That's the right behavior for invalid input.
     """
     if "volume_percent" in payload:
-        v = int(payload["volume_percent"])
+        v = _int_field(payload, "volume_percent")
         if not (0 <= v <= 100): abort(400, "volume_percent must be 0..100")
         s.volume_percent = v
 
     if "max_file_size_mb" in payload:
-        m = int(payload["max_file_size_mb"])
+        m = _int_field(payload, "max_file_size_mb")
         if not (1 <= m <= 1024): abort(400, "max_file_size_mb must be 1..1024")
         s.max_file_size_mb = m
 
     if "poll_interval_sec" in payload:
-        p = int(payload["poll_interval_sec"])
+        p = _int_field(payload, "poll_interval_sec")
         if not (1 <= p <= 60): abort(400, "poll_interval_sec must be 1..60")
         s.poll_interval_sec = p
 
