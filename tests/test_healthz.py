@@ -1,13 +1,11 @@
-"""
-Tests for the /healthz endpoint.
+"""Tests for /healthz (the health check address).
 
-The route delegates each individual check to other code paths
-(filesystem checks via os.* directly, settings via Settings.load,
-daemon liveness via get_daemon_heartbeat). What this file pins
-down is the *response shape* and the *200 vs 503 decision*: every
-check key is always present, the status string is consistent
-with the HTTP code, and a single failing check tips the whole
-response into 503.
+The page leaves each separate check to other code (the folder checks use os.*
+directly, the settings use Settings.load, and the daemon check uses
+get_daemon_heartbeat). This file checks the *form of the answer* and the
+*choice between 200 and 503*: every check name is always in the answer, the
+status text matches the HTTP code, and one failed check turns the whole answer
+into 503.
 """
 
 import os
@@ -65,10 +63,9 @@ def test_healthz_with_fresh_heartbeat_returns_200(client, tmp_path):
 
 
 def test_healthz_does_not_require_login(client):
-    # Monitoring probes don't carry session cookies. Make sure the
-    # endpoint is reachable without authentication. (A bug in the
-    # past was that adding @ui_login_required to a similar admin
-    # route would have killed external uptime checks.)
+    # Monitoring tools don't log in with a session cookie. Make sure the
+    # address works without a login. (Adding @ui_login_required to a page like
+    # this would have broken outside uptime checks.)
     r = client.get("/healthz")
     # Any of 200/503 means the route ran. A 302 redirect to /login
     # would mean we accidentally locked it down.
@@ -89,11 +86,10 @@ def test_healthz_reports_audio_dir_failure(client, tmp_path, monkeypatch):
 
 
 def test_healthz_error_leaks_no_paths(client, tmp_path, monkeypatch):
-    # /healthz is reachable without login, so a failed check must not
-    # echo raw exception text (which contains filesystem paths) to
-    # the caller. Only the exception *type* may appear; the full
-    # message goes to the server log. Pins the CodeQL finding
-    # 'Information exposure through an exception'.
+    # /healthz works without a login, so a failed check must not show the raw
+    # error text (which contains folder paths) to the caller. Only the *type*
+    # of error may appear; the full message goes to the server log. This is the
+    # fix for the CodeQL warning 'Information exposure through an exception'.
     monkeypatch.setattr(webinterface, "AUDIO_DIR", str(tmp_path / "does-not-exist"))
     r = client.get("/healthz")
     body = r.get_json()
@@ -103,9 +99,8 @@ def test_healthz_error_leaks_no_paths(client, tmp_path, monkeypatch):
 
 
 def test_healthz_response_has_all_check_keys(client):
-    # Pin the documented contract: every named check is present in
-    # the response so a monitoring config can pick a specific key
-    # to alert on, even when the overall status is 'ok'.
+    # As documented: every named check is in the answer, so a monitoring tool
+    # can warn about one specific check, also when the overall status is 'ok'.
     r = client.get("/healthz")
     body = r.get_json()
     for key in (

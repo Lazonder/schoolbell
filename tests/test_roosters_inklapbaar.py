@@ -19,6 +19,9 @@ import webinterface as wi
 
 
 def _seed():
+    """Write three roosters: one with three moments, one with one moment, and an
+    empty one.
+    """
     # add/edit-moment check that `bestand` really exists in AUDIO_DIR.
     with open(os.path.join(wi.AUDIO_DIR, "country.mp3"), "wb") as f:
         f.write(b"ID3")

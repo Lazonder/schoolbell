@@ -75,6 +75,7 @@ def _seed(standaardweek=None, dagplanning=None, weken_uit=None):
 
 
 def _read(path):
+    """Read a JSON file and return its contents."""
     with open(path) as f:
         return json.load(f)
 
@@ -115,6 +116,9 @@ def _rendered_choices(html: str) -> dict:
 
 
 def _post_standaardweek(client, csrf, week):
+    """Save the standaardweek via the web page; ``week`` maps weekday keys to
+    rooster names.
+    """
     form = {"_csrf": csrf}
     form.update({f"rooster_{k}": v for k, v in week.items()})
     return client.post("/standaardweek", data=form)

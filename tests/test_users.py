@@ -33,7 +33,7 @@ def users_path(tmp_path, monkeypatch):
     return p
 
 
-# ---- Happy-path round-trips -----------------------------------------
+# ---- Normal use: create, then read back --------------------------------
 
 
 def test_create_then_verify(users_path):
@@ -69,11 +69,11 @@ def test_verify_with_wrong_password(users_path):
 
 
 def test_verify_unknown_user(users_path):
-    """Missing username and wrong password return the same None.
+    """A missing user name and a wrong password both return None.
 
-    This is intentional: a login form must not leak which usernames
-    exist by responding differently. The test pins that behaviour so
-    a future change can't regress it accidentally.
+    On purpose: a login page must not tell strangers which user names exist by
+    answering differently. This test makes sure a later change can't break that
+    by accident.
     """
     assert users_mod.verify_user("ghost", "anything") is None
 
@@ -81,14 +81,15 @@ def test_verify_unknown_user(users_path):
 def test_pwhash_is_not_plaintext(users_path):
     """The stored hash must not contain the plain password.
 
-    Catches an accidental regression where a future code change forgets
-    to call generate_password_hash. A real hash contains the algorithm
-    name, iterations, salt and base64 derived key — never the input.
+    This catches a mistake where a later change forgets to call
+    generate_password_hash. A real hash holds the name of the method, a number
+    of rounds, a salt (random extra text) and the scrambled result, never the
+    password itself.
     """
     users_mod.create_user("alice", "passw0rd!", "admin", ["*"])
     raw = json.loads(users_path.read_text())
     assert "passw0rd!" not in raw["alice"]["pwhash"]
-    # Sanity check that hashing actually happened:
+    # Check that the password was really hashed:
     assert raw["alice"]["pwhash"].startswith(("pbkdf2:", "scrypt:"))
 
 
@@ -180,11 +181,11 @@ def test_gebruiker_only_allowed_tabs(users_path):
 
 
 def test_is_admin_defensive(users_path):
-    """is_admin tolerates malformed/legacy records.
+    """is_admin copes with broken or old records.
 
-    A record with no ``rol`` key shouldn't crash this check — it
-    should simply return False. This guards against future migrations
-    that introduce a transitional state where fields are missing.
+    A record without a ``rol`` key must not crash this check; it should simply
+    return False. This protects against a future change of the file format
+    where fields are missing for a while.
     """
     assert users_mod.is_admin({}) is False
     assert users_mod.is_admin({"rol": "gebruiker"}) is False
@@ -265,11 +266,10 @@ def test_can_delete_admin_if_another_exists(users_path):
 
 
 def test_delete_unknown_user_is_noop(users_path):
-    """Deleting a missing user shouldn't error.
+    """Deleting a user who doesn't exist gives no error.
 
-    Matches the principle of being forgiving on idempotent
-    operations: calling delete again after the first one returns the
-    same end state.
+    Forgiving on purpose: deleting twice ends in the same situation as deleting
+    once.
     """
     users_mod.delete_user("ghost")
     # No exception, file may not even exist yet:

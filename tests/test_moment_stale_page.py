@@ -14,6 +14,7 @@ import webinterface as wi
 
 
 def _seed(moments):
+    """Write a rooster 'School' with the given (time, name) moments."""
     with open(os.path.join(wi.AUDIO_DIR, "bel.mp3"), "wb") as f:
         f.write(b"ID3")
     with open(wi.ROOSTERS_PATH, "w") as f:
@@ -23,6 +24,7 @@ def _seed(moments):
 
 
 def _moments():
+    """The (time, name) pairs of the moments that are stored now."""
     with open(wi.ROOSTERS_PATH) as f:
         return [(m["tijd"], m["naam"]) for m in json.load(f)["School"]]
 

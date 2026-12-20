@@ -1,30 +1,32 @@
-"""
-Unit tests for the pure helper functions from webinterface.py.
+"""Unit tests (tests of one small function at a time) for the pure helper
+functions that webinterface.py uses.
 
-'Pure' = no side effects (no I/O, no global state), so we can safely
-import and call them directly — no fixtures or mocking needed. This is
-the most valuable set to lock down first against regressions: these
-functions do the real work (time normalization, filename validation,
-day-schedule selection), while the Flask routes on top are thin.
+'Pure' means: the function only works with what you give it. It reads and
+writes no files and changes nothing elsewhere. So we can just call it and check
+the answer; no fixtures and no fake objects are needed. These tests are the
+most useful ones to have: these functions do the real work (cleaning up times,
+checking file names, choosing the rooster for a day), and the web pages on top
+of them are thin. They make sure a later change doesn't quietly break something
+that used to work.
 
-Common test shape (AAA):
-  - Arrange: build up the input
-  - Act:     call the function
-  - Assert:  check the result
+Most tests have the same three steps:
+    - Arrange: prepare the input
+    - Act:     call the function
+    - Assert:  check the result
 
-Run:
-  pip install -r requirements-dev.txt
-  pytest            # from the project root
-  pytest -v         # verbose: show pass/fail per test
+How to run them:
+    pip install -r requirements-dev.txt
+    pytest            # from the main project folder
+    pytest -v         # show passed/failed for every test
 """
 
 from datetime import date
 
 import pytest
 
-# Importing this has the side effect of executing webinterface.py.
-# That's OK: all side effects in that file (creating the Flask app,
-# reading env vars) are idempotent and don't touch the filesystem.
+# Importing this also runs webinterface.py. That is fine: what that file does
+# when it loads (create the Flask app, read environment variables) is the same
+# every time and doesn't write any files.
 from webinterface import (
     _env_bool,
     DAGPLANNING_SILENT_FORM_VALUE,
@@ -52,7 +54,7 @@ from core.audio_files import safe_audio_path
     [
         ("8:05", "08:05"),      # single-digit hour gets padded
         ("08:05", "08:05"),     # already correct, stays
-        ("08:5", ""),           # minutes must always be 2 digits (regex)
+        ("08:5", ""),           # minutes must always be 2 digits (the pattern in TIME_RE)
         ("23:59", "23:59"),     # upper bound valid
         ("00:00", "00:00"),     # lower bound valid
         ("11:30:00", "11:30"),  # seconds get stripped
@@ -73,7 +75,7 @@ def test_normalize_time_happy_path(raw, expected):
         "007:03",   # three-digit hour: regex doesn't match
         "12",       # missing :mm
         ":30",      # missing hour
-        None,       # None input gets coerced to "" by strip()
+        None,       # None is turned into "" before checking
     ],
 )
 def test_normalize_time_invalid_returns_empty(raw):
@@ -159,9 +161,9 @@ def test_safe_audio_path_rejects_non_string(tmp_path):
 
 
 def test_safe_audio_path_blocks_symlink_outside(tmp_path):
-    # Defense in depth: even if someone smuggled a valid-looking
-    # name in that points to a symlink leading outside AUDIO_DIR,
-    # the realpath confinement should catch it.
+    # Extra safety: even if someone sneaks in a name that looks fine but is a
+    # shortcut (symlink) to a place outside AUDIO_DIR, the realpath check must
+    # catch it.
     audio_dir = tmp_path / "audio"
     audio_dir.mkdir()
     outside = tmp_path / "outside.mp3"
@@ -174,28 +176,27 @@ def test_safe_audio_path_blocks_symlink_outside(tmp_path):
 
 
 def test_safe_audio_path_accepts_spaces_and_dashes(tmp_path):
-    # The naming rules allow spaces, underscores and hyphens —
-    # confirm a realistic upload filename round-trips cleanly.
+    # The naming rules allow spaces, underscores and dashes: check that a
+    # realistic file name goes in and comes out unchanged.
     result = safe_audio_path("1 ivko schoolbel.mp3", str(tmp_path))
     assert result is not None
     assert result.endswith("1 ivko schoolbel.mp3")
 
 
 # ---------------------------------------------------------------------------
-# Silence-sentinel invariant
+# The 'no bell' value must never be a valid rooster name
 # ---------------------------------------------------------------------------
 
 
 def test_name_re_rejects_silence_sentinel():
-    # Critical invariant: the agenda dropdown sentinel for 'silence
-    # override' (currently '!off') must NOT be a valid rooster name.
-    # If it were, a user could create a rooster called '!off', which
-    # would appear in the agenda dropdown — and selecting it would
-    # be misinterpreted as the silence sentinel. The '!' character
-    # is outside [A-Za-z0-9 _-] so NAME_RE rejects it.
+    # This must always hold: the value that the agenda's dropdown uses for 'on
+    # purpose no bell' (now '!off') must NOT be a valid rooster name. If it
+    # were, a user could create a rooster called '!off'. It would show up in
+    # the agenda's dropdown, and choosing it would be read as 'no bell'. The
+    # '!' is not in [A-Za-z0-9 _-], so NAME_RE refuses it.
     #
-    # If anyone ever changes either NAME_RE or the sentinel, this
-    # test catches the regression before it ships.
+    # If anyone ever changes NAME_RE or that value, this test notices before
+    # the mistake reaches a school.
     assert NAME_RE.match(DAGPLANNING_SILENT_FORM_VALUE) is None
 
 
@@ -276,9 +277,8 @@ def test_effectief_rooster_lege_state_geeft_lege_string():
 
 
 def test_effectief_rooster_dagplanning_met_lege_waarde_valt_terug():
-    # Legacy / backwards-compat: an empty string in dagplanning is
-    # treated as 'no override' and falls through to standaardweek.
-    # This is preserved on upgrade so older dagplanning.json files
+    # Old data: an empty string in dagplanning counts as 'nothing special' and
+    # the standaardweek is used. This is kept so older dagplanning.json files
     # don't suddenly silence days that used to ring.
     dagplanning = {"2026-04-20": ""}
     standaardweek = {"Mon": "gewone_week"}
@@ -301,9 +301,9 @@ def test_effectief_rooster_explicit_silence_override():
 
 
 def test_effectief_rooster_silence_override_with_no_standaardweek():
-    # Symmetry check: silence override returns "" regardless of
-    # standaardweek state. Useful so the daemon (which keys on
-    # rooster_naam being truthy) sees the same 'no schedule' result.
+    # The same from the other side: 'no bell' gives "" whatever the
+    # standaardweek says. That way the daemon (which checks whether
+    # rooster_naam is non-empty) sees the same 'no schedule' answer.
     assert effectieve_rooster_naam_for_date(
         date(2026, 4, 20), {"2026-04-20": None}, {},
     ) == ""
@@ -350,10 +350,10 @@ def test_effective_rooster_for_date_no_override_returns_standaardweek_bron():
 
 
 def test_effective_rooster_for_date_legacy_empty_string_falls_through():
-    # Legacy behavior: an empty string in dagplanning is treated as 'no
-    # override'. bron must report standaardweek to match — otherwise
-    # the API would say bron='dagplanning' but actually be using the
-    # standaardweek answer, which is misleading.
+    # Old data: an empty string in dagplanning counts as 'nothing special'.
+    # bron must then say standaardweek too; otherwise the API would say
+    # bron='dagplanning' while it really used the standaardweek, which is
+    # misleading.
     name, bron = effective_rooster_for_date(
         date(2026, 4, 20),
         {"2026-04-20": ""},
@@ -369,16 +369,16 @@ def test_effective_rooster_for_date_legacy_empty_string_falls_through():
 
 
 def test_iso_week_key_format():
-    # 2026-01-05 = Monday of ISO week 2. Handy edge: around the year
-    # turn, the ISO week may carry a different year, which we want to
-    # test correctly.
+    # 2026-01-05 = the Monday of ISO week 2. Around the new year the ISO week
+    # can belong to a different year than the date, and we want to test that
+    # correctly.
     assert iso_week_key(date(2026, 1, 5)) == "2026-W02"
 
 
 def test_iso_week_key_rond_jaarwissel():
-    # 2025-12-29 falls in ISO week 1 of 2026 (first week with 4+ days
-    # in the new year). Those edge cases are regression-prone when
-    # date code is refactored.
+    # 2025-12-29 falls in ISO week 1 of 2026 (the first week with 4 or more
+    # days in the new year). Such special cases break easily when date code is
+    # rewritten.
     assert iso_week_key(date(2025, 12, 29)) == "2026-W01"
 
 
@@ -430,8 +430,8 @@ def test_iso_weeks_with_weekday_single_weekday():
 
 
 def test_iso_weeks_with_weekday_end_before_start_returns_empty():
-    # Defensive: if the user mistakenly enters eind < start, we
-    # return nothing rather than wrap around or silently swap.
+    # To be safe: if the user enters an end date before the start date by
+    # mistake, we return nothing, instead of guessing or swapping the dates.
     assert iso_weeks_with_weekday_in_range(date(2026, 4, 26), date(2026, 4, 20)) == set()
 
 
@@ -465,13 +465,13 @@ def test_iso_weeks_with_weekday_friday_to_monday_covers_two_weeks():
 
 
 # ---------------------------------------------------------------------------
-# _env_bool: environment parsing with monkeypatch
+# _env_bool: reading environment variables (with monkeypatch)
 # ---------------------------------------------------------------------------
 
 
 def test_env_bool_default_bij_onzet(monkeypatch):
-    # monkeypatch.delenv with raising=False does nothing if the var
-    # isn't set, but ensures we have a clean state.
+    # monkeypatch.delenv with raising=False does nothing if the variable isn't
+    # set; it just makes sure it isn't.
     monkeypatch.delenv("FAKE_FLAG", raising=False)
 
     assert _env_bool("FAKE_FLAG", default=True) is True
@@ -516,8 +516,8 @@ def test_prune_past_dates_empty_dict():
 
 
 def test_prune_past_dates_returns_a_copy():
-    # The agenda route stores the result back; making sure we don't
-    # alias the input dict avoids accidental in-place mutation later.
+    # The agenda page saves the result again. Making sure we return a new dict
+    # (not the same one) avoids changing the input by accident later.
     dag = {"2026-04-26": "x"}
     result = prune_past_dates(dag, date(2026, 4, 26))
     result["2026-04-26"] = "MUTATED"
@@ -525,9 +525,9 @@ def test_prune_past_dates_returns_a_copy():
 
 
 def test_prune_past_dates_keeps_unparseable_keys():
-    # If a malformed key sneaks into the file, we keep it rather than
-    # silently delete data we don't understand. Surfacing oddness is
-    # better than swallowing it.
+    # If a broken date key somehow ends up in the file, we keep it, instead of
+    # quietly deleting data we don't understand. Better to let a strange entry
+    # be seen than to hide it.
     today = date(2026, 4, 26)
     dag = {
         "2026-04-25": "drop_me",

@@ -22,6 +22,8 @@ def temp_config(tmp_path, monkeypatch):
 
 
 def _post(client, csrf, payload):
+    """Send new settings as JSON to /api/settings, like the settings page does.
+    """
     return client.post(
         "/api/settings",
         data=json.dumps(payload),

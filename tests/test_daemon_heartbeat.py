@@ -1,17 +1,14 @@
-"""
-Tests for the daemon-heartbeat plumbing.
+"""Tests for the daemon's heartbeat (the "I'm alive" file).
 
-The writer side (schoolbelldaemon._write_heartbeat) is a 6-line
-'json.dump a timestamp to a file' that's not worth its own test —
-running the daemon for one second exercises it. The reader side
-(webinterface.get_daemon_heartbeat) is the interesting bit because
-it has to make a 'is the daemon alive?' decision under several
-edge cases: file missing, file corrupt, file old, file fresh,
+The writing part (schoolbelldaemon._write_heartbeat) only writes a time to a
+file in a few lines, so it gets no test of its own; running the daemon for one
+second already uses it. The reading part (webinterface.get_daemon_heartbeat) is
+the interesting one, because it must decide 'is the daemon alive?' in several
+situations: file missing, file broken, file old, file recent, and
 poll_interval_sec set unusually high.
 
-We use monkeypatch to point the heartbeat path at a tmp file and
-to swap Settings.load() so we can pick the threshold the test
-reasons about.
+We use monkeypatch to point the heartbeat path to a temporary file, and to
+replace Settings.load(), so each test can choose the time limit it is about.
 """
 
 from datetime import datetime, timezone, timedelta
@@ -72,10 +69,11 @@ def test_old_heartbeat_reports_dead(hb_path):
 
 
 def test_threshold_is_minimum_ten_seconds(hb_path, monkeypatch):
-    # At the 2-second default poll interval, 3x = 6s. We enforce a
-    # 10-second floor so a single GC pause or disk hiccup doesn't
-    # flip the indicator on a single render. This pins that floor:
-    # a 7-second-old heartbeat at poll_interval=2 is still 'alive'.
+    # With the standard check every 2 seconds, three times that is 6 seconds.
+    # We use at least 10 seconds, so one short pause of Python (cleaning up
+    # memory) or a slow disk doesn't turn the dot red for a moment. This checks
+    # that minimum: a heartbeat of 7 seconds old, with poll_interval=2, still
+    # counts as 'alive'.
     _write_heartbeat(hb_path, datetime.now(timezone.utc) - timedelta(seconds=7))
     hb = webinterface.get_daemon_heartbeat()
     assert hb["threshold_seconds"] == 10
@@ -87,6 +85,7 @@ def test_threshold_scales_with_long_poll_interval(hb_path, monkeypatch):
     # proportionally longer freshness window — otherwise the dot
     # would always be red. Threshold = 3 * poll_interval = 90s.
     class _StubSettings:
+        """Fake settings with only the one value this test needs."""
         poll_interval_sec = 30
     monkeypatch.setattr(webinterface.Settings, "load", classmethod(lambda cls: _StubSettings()))
 
@@ -97,10 +96,10 @@ def test_threshold_scales_with_long_poll_interval(hb_path, monkeypatch):
 
 
 def test_naive_timestamp_is_treated_as_utc(hb_path):
-    # The daemon writes timezone-aware ISO strings, but if someone
-    # ever swaps the writer for a naive datetime.now().isoformat()
-    # we shouldn't crash with a 'can't subtract offset-naive and
-    # offset-aware' TypeError. Pin that defensive normalization.
+    # The daemon writes times with a time zone, but if someone ever changes
+    # that to datetime.now().isoformat() (no time zone), we must not crash with
+    # the error 'can't subtract offset-naive and offset-aware'. This checks
+    # that the reader handles that case.
     naive_recent = datetime.utcnow() - timedelta(seconds=2)
     hb_path.write_text(f'{{"last_poll_at": "{naive_recent.isoformat()}"}}')
     hb = webinterface.get_daemon_heartbeat()

@@ -1,12 +1,13 @@
-"""
-Tests for vakanties_fetcher: the parser, validator, URL builder, and
-schooljaar helper. The HTML fixture is the actual table layout copied
-from a rijksoverheid.nl page (schooljaar 2025-2026), so a real-world
-regression in the upstream HTML structure will surface here as a
-failed test rather than as a silent bad import.
+"""Tests for vakanties_fetcher: reading the page, checking the data, building the
+web address, and working out the school year.
 
-Network is not exercised — fetch_html() is wrapped only when the
-daemon or CLI runs. Tests pass without internet access.
+The sample HTML is the real table layout, copied from a rijksoverheid.nl page
+(school year 2025-2026). So if rijksoverheid changes its page in a way that
+breaks our reading, it shows up here as a failed test instead of as a quietly
+wrong import.
+
+The network is not used: fetch_html() only runs when the daemon or the command
+line uses it. The tests also pass without internet.
 """
 
 from datetime import date
@@ -154,10 +155,10 @@ def test_parse_schooljaar_html_each_region_has_five_vacations():
 
 
 def test_parse_schooljaar_html_zuid_herfst_is_earlier_than_noord():
-    # The actual official 2025-2026 data: Zuid has herfstvakantie a
-    # week earlier than Noord/Midden. This was originally guessed wrong
-    # in vakanties.example.json — pinning this test catches the same
-    # mistake if the parser ever swaps the column→region mapping.
+    # The real 2025-2026 data: Zuid has its herfstvakantie a week earlier than
+    # Noord and Midden. This was first guessed wrong in vakanties.example.json;
+    # this test catches the same mistake if the code ever mixes up which column
+    # belongs to which region.
     result = parse_schooljaar_html(SAMPLE_HTML_2025_2026, "2025-2026")
     noord = next(v for v in result.by_region["Noord"] if v.naam == "Herfstvakantie")
     zuid  = next(v for v in result.by_region["Zuid"]  if v.naam == "Herfstvakantie")
@@ -295,12 +296,12 @@ def test_schooljaren_to_fetch_custom_count():
 
 
 # ---------------------------------------------------------------------------
-# combined_payload: multi-year on-disk shape, with partial-failure preserve
+# combined_payload: all years in one file, keeping old data of years that fail
 # ---------------------------------------------------------------------------
 
 
 def _make_result(schooljaar: str, naam: str = "Stub") -> VakantiesResult:
-    """Tiny VakantiesResult helper for payload tests."""
+    """Make a small VakantiesResult for the tests of combined_payload."""
     r = VakantiesResult(schooljaar=schooljaar)
     for region in ("Noord", "Midden", "Zuid"):
         r.by_region[region] = [Vakantie(naam=naam, start=date(2025, 1, 1), eind=date(2025, 1, 7))]
@@ -353,7 +354,8 @@ def test_combined_payload_overwrites_previous_year_with_new_success():
 
 
 # ---------------------------------------------------------------------------
-# migrate_legacy_format: lift old single-year payload to multi-year
+# migrate_legacy_format: change an old one-year file into the form with several
+# years
 # ---------------------------------------------------------------------------
 
 
@@ -381,8 +383,8 @@ def test_migrate_legacy_format_passes_through_already_multi_year():
 
 
 def test_migrate_legacy_format_handles_garbage():
-    # Anything we don't recognize becomes an empty multi-year payload —
-    # callers can treat that as 'no data yet' uniformly.
+    # Anything we don't recognise becomes an empty file with several years, so
+    # callers can treat it as 'no data yet' in the same way.
     assert migrate_legacy_format({}) == {"schooljaren": {}}
     assert migrate_legacy_format({"unrelated": True}) == {"schooljaren": {}}
     assert migrate_legacy_format(None) == {"schooljaren": {}}

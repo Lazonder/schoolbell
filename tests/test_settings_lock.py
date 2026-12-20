@@ -1,14 +1,11 @@
-"""
-Tests for settings_store.locked() — the read-modify-write context
-manager that serializes concurrent settings writers.
+"""Tests for settings_store.locked(): read, change and save the settings while the
+file is locked, so two saves at the same moment wait for each other.
 
-Same risk profile as locked_json (which guards the data files):
-without locking, two concurrent settings POSTs can each load v1,
-mutate independently, and both save — the second one wins and the
-first user's change is silently lost. The settings page is rarely
-touched so this is mostly belt-and-braces, but the helper is
-trivially small and the consistency with the rest of the codebase
-is worth the few lines.
+The same risk as with locked_json (which protects the data files): without the
+lock, two settings POSTs at the same moment could each read version 1, change
+their own copy, and both save. The second save wins and the first user's change
+is quietly lost. The settings page is not used often, so this is mostly extra
+safety, but the helper is very small and it keeps the code consistent.
 """
 
 import threading
@@ -36,9 +33,8 @@ def test_locked_basic_roundtrip():
 
 
 def test_default_vakantieregio_is_noord():
-    # Sanity check on the new Settings field. Default is "Noord" so a
-    # fresh install can hit 'Vakanties importeren' without first
-    # opening Voorkeuren.
+    # Check the default of this setting: "Noord", so a fresh install can use
+    # 'Vakanties importeren' without opening Voorkeuren first.
     s = settings_store.Settings()
     assert s.vakantieregio == "Noord"
 
@@ -52,10 +48,9 @@ def test_vakantieregio_persists_across_save_load():
 
 
 def test_settings_load_handles_missing_vakantieregio_key():
-    # Forward-compat: an existing config.json from before this field
-    # was added must still load. Settings.load() filters unknown keys
-    # and merges defaults, so a legacy file without 'vakantieregio'
-    # gets the default value.
+    # Older files must keep working: a config.json from before this setting
+    # existed must still load. Settings.load() skips unknown keys and fills in
+    # defaults, so an old file without 'vakantieregio' gets the default value.
     import json
     with open(settings_store.CONFIG_PATH, "w") as f:
         json.dump({
@@ -179,15 +174,17 @@ def test_locked_does_not_save_on_exception():
 
 
 def test_locked_serializes_concurrent_writers():
-    """20 threads each set volume_percent to their thread index, in a
-    barrier-aligned race. The lock guarantees serialized read-modify-
-    write, so the final value is *some* thread's index (we don't care
-    which) and never an intermediate corruption.
+    """20 threads each set volume_percent to their own number, all at the same
+    moment.
 
-    More importantly: every save must complete without raising. Without
-    the lock, the file replace itself wouldn't corrupt (os.replace is
-    atomic) but updates would be silently lost. Here we just confirm
-    the lock plumbing works under concurrency."""
+    The lock makes sure that each read-change-save happens on its own, one
+    after the other. So the final value is the number of *some* thread (we
+    don't care which), never something broken. More importantly: every save
+    must finish without an error. Without the lock the file itself wouldn't
+    break (os.replace swaps the whole file at once), but changes would quietly
+    get lost. Here we just check that the lock works when many threads use it
+    at once.
+    """
     # Seed an initial value.
     with settings_store.locked() as s:
         s.volume_percent = 0
@@ -197,6 +194,7 @@ def test_locked_serializes_concurrent_writers():
     errors = []
 
     def worker(i):
+        """Change the volume while holding the lock, and remember any error."""
         try:
             barrier.wait()
             with settings_store.locked() as s:
@@ -212,8 +210,8 @@ def test_locked_serializes_concurrent_writers():
 
     assert errors == [], f"unexpected errors: {errors}"
     final = settings_store.Settings.load()
-    # Final value must be one of the workers' assignments — not 0
-    # (the seed). If the lock were broken under contention we'd
-    # also catch corruption (TypeError on load, ValueError, etc.)
-    # via the autouse fixture and the load above.
+    # The final value must be set by one of the workers, so not 0 (the starting
+    # value). If the lock didn't work with many threads at once, we would also
+    # notice a broken file (TypeError or ValueError on load, etc.) through the
+    # autouse fixture and the load above.
     assert 1 <= final.volume_percent <= n

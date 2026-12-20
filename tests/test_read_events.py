@@ -37,18 +37,19 @@ def test_read_events_returns_all_when_under_max_bytes(tmp_path, monkeypatch):
 
 
 def test_read_events_keeps_first_line_when_window_lands_on_newline(tmp_path, monkeypatch):
-    # The regression case: pick max_bytes so that start - 1 is a '\n'.
-    # We craft 3 lines of fixed length and choose max_bytes = 2 * line_len,
-    # which makes start = line_len, and byte at start-1 is the newline at
-    # the end of line 0. Line 1 is therefore complete and must be returned.
+    # The case of the old bug: choose max_bytes so that the byte at start - 1
+    # is a newline ('\n'). We make 3 lines of the same length and choose
+    # max_bytes = 2 * line_len, so start = line_len, and the byte at start - 1
+    # is the newline at the end of line 0. Line 1 is therefore complete and
+    # must be returned.
     p = tmp_path / "events.jsonl"
     records = [
         {"ts": "t0", "type": "ui", "data": {"i": 0}},
         {"ts": "t1", "type": "ui", "data": {"i": 1}},
         {"ts": "t2", "type": "ui", "data": {"i": 2}},
     ]
-    # All records serialize to the same length here (json.dumps is
-    # deterministic for these inputs), so the math works out.
+    # All records are written with the same length here (json.dumps always
+    # gives the same text for the same input), so the sums work out.
     line_len = len(json.dumps(records[0])) + 1  # +1 for "\n"
     _write_events(p, records)
     monkeypatch.setattr(webinterface, "EVENTS_LOG_PATH", str(p))

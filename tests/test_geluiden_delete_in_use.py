@@ -13,6 +13,9 @@ import webinterface as wi
 
 
 def _seed():
+    """Write three sound files, and a rooster that uses two of them (main bell and
+    warning bell).
+    """
     for naam in ("bel.mp3", "waarschuwing.mp3", "los.mp3"):
         with open(os.path.join(wi.AUDIO_DIR, naam), "wb") as f:
             f.write(b"ID3")
@@ -24,11 +27,13 @@ def _seed():
 
 
 def _delete(client, csrf, naam):
+    """Try to delete a sound file via the web page."""
     r = client.post("/geluiden/delete", data={"_csrf": csrf, "filename": naam})
     assert r.status_code in (302, 303)
 
 
 def _exists(naam):
+    """True when the sound file still exists."""
     return os.path.exists(os.path.join(wi.AUDIO_DIR, naam))
 
 

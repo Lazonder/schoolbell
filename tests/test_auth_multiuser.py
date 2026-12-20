@@ -1,15 +1,14 @@
-"""Route-level tests for the multi-user auth wiring (step 2).
+"""Tests for logging in with more users (step 2 of docs/multi-user-plan.md).
 
-These tests pin the contract introduced by step 2 of the multi-user
-plan:
+These tests make sure that:
 
-* The env-var admin is migrated into ``users.json`` on first request
-  via the ``before_request`` bootstrap hook.
-* Logging in populates ``session["rol"]`` and ``session["tabs"]``,
-  not just ``session["user"]``.
-* ``ui_logged_in`` accepts any user, not only the legacy admin.
+* the admin from the environment variables is put into ``users.json`` on the
+  first request (by the setup that runs before each request);
+* logging in fills ``session["rol"]`` and ``session["tabs"]``, not only
+  ``session["user"]``;
+* ``ui_logged_in`` accepts any user, not only the old single admin.
 
-Step 3 will add tab-level access checks; those tests live elsewhere.
+The checks per tab are tested in test_tab_required.py.
 """
 
 import json
@@ -18,17 +17,18 @@ from core import users as core_users
 from tests._helpers import TEST_PASSWORD, csrf_from_html
 
 
-# ---- Bootstrap from env vars ---------------------------------------
+# ---- Creating the first user from the environment variables ----------
 
 
 def test_bootstrap_creates_admin_on_first_request(client, tmp_path):
-    """First request to any route seeds users.json from the env admin.
+    """The first request to any page creates users.json from the environment
+    admin.
 
-    The conftest sets SCHOOLBELL_WEB_USER=admin and a pwhash for
-    TEST_PASSWORD. After hitting /login (a public route), users.json
-    should exist with one admin record.
+    conftest.py sets SCHOOLBELL_WEB_USER=admin and a password hash for
+    TEST_PASSWORD. After visiting /login (a public page), users.json must exist
+    with one admin in it.
     """
-    # Sanity: users.json doesn't exist yet (fresh tmp dir).
+    # Check first: users.json doesn't exist yet (new temporary folder).
     users_path = core_users.USERS_PATH
     # Drive any request to fire the before_request hook.
     client.get("/login")
@@ -41,7 +41,8 @@ def test_bootstrap_creates_admin_on_first_request(client, tmp_path):
 
 
 def test_bootstrap_is_idempotent(client):
-    """Hitting requests twice doesn't duplicate or rewrite the admin."""
+    """Two requests don't create the admin twice, and don't change the record.
+    """
     client.get("/login")
     users_path = core_users.USERS_PATH
     with open(users_path, "r", encoding="utf-8") as f:
@@ -49,24 +50,23 @@ def test_bootstrap_is_idempotent(client):
     client.get("/login")
     with open(users_path, "r", encoding="utf-8") as f:
         second = json.load(f)
-    # Same dict, byte-for-byte. If bootstrap rewrote anything (e.g.
-    # bumped aangemaakt on every call) the timestamps would differ.
+    # Exactly the same dict. If the setup had rewritten anything (for example a
+    # new 'aangemaakt' time on every call), the times would differ.
     assert first == second
 
 
 def test_bootstrap_skips_when_store_already_populated(client):
-    """A pre-existing user store wins over the env admin.
+    """An existing user list wins over the environment admin.
 
-    Use case: admin promoted themselves, renamed the env user but
-    left the old admin in users.json. Bootstrap must not insert a
-    second admin from the env.
+    Example: an admin renamed the environment user but left the old admin in
+    users.json. The setup must not add a second admin from the environment.
     """
     # Pre-seed: write one regular admin under a different name.
     core_users.create_user("kees", "passw0rd!", "admin", ["*"])
     initial = core_users.load_users()
-    # Now drive a request. Env admin is "admin", which is NOT yet in
-    # the store, but bootstrap should still skip because the store
-    # is non-empty.
+    # Now send a request. The environment admin is "admin", which is NOT in the
+    # list yet, but the setup must still do nothing, because the list is not
+    # empty.
     client.get("/login")
     assert core_users.load_users() == initial
     assert "admin" not in core_users.load_users()
@@ -94,9 +94,9 @@ def test_login_sets_user_rol_tabs(client):
 def test_login_lowercases_username(client):
     """Typing "Admin" matches the stored "admin" record.
 
-    The lowercase normalization is in both create_user and the login
-    route. This test pins the route-level half: without it, the
-    POST would fail and the user would see "Onjuiste inloggegevens".
+    Both create_user and the login page make the name lower case. This test
+    checks the login page part: without it, the login would fail and the user
+    would see "Onjuiste inloggegevens".
     """
     r = client.get("/login")
     csrf = csrf_from_html(r.get_data(as_text=True))
@@ -132,9 +132,9 @@ def test_login_with_wrong_password_does_not_create_session(client):
 
 def test_gebruiker_can_log_in_and_session_reflects_tabs(client):
     """A non-admin user logs in and gets their restricted tab list."""
-    # Pre-seed a regular user. The bootstrap from env runs on the
-    # first request, but it skips because the store is non-empty
-    # by the time we get to /login.
+    # Put a normal user in the list first. Creating the environment admin
+    # happens on the first request, but it does nothing because the list is no
+    # longer empty when we get to /login.
     core_users.create_user(
         "anna", "passw0rd!", "gebruiker", ["agenda", "roosters"]
     )
@@ -157,12 +157,12 @@ def test_gebruiker_can_log_in_and_session_reflects_tabs(client):
 
 
 def test_settings_api_blocks_user_without_settings_tab(client):
-    """A gebruiker without the "settings" tab cannot reach /api/settings.
+    """A user without the "settings" tab can't use /api/settings.
 
-    Step 3 swapped @require_admin for @tab_required("settings") on the
-    settings endpoints. Result: an admin still passes (their tabs
-    list is ["*"]), but a regular user only reaches the API if they
-    were explicitly granted the "settings" tab.
+    Step 3 replaced @require_admin with @tab_required("settings") on the
+    settings addresses. So an admin still gets through (their tabs list is
+    ["*"]), but a normal user only reaches the API when they were given the
+    "settings" tab.
     """
     # Create a regular user without "settings" and log them in.
     core_users.create_user("anna", "passw0rd!", "gebruiker", ["agenda"])

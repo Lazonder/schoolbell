@@ -12,6 +12,9 @@ import webinterface as wi
 
 
 def _seed(dagplanning):
+    """Write two roosters, a standaardweek with 'normaal', and the given
+    dagplanning.
+    """
     with open(wi.ROOSTERS_PATH, "w") as f:
         json.dump({"normaal": [], "examen": []}, f)
     with open(wi.STANDAARDWEEK_PATH, "w") as f:
@@ -22,11 +25,13 @@ def _seed(dagplanning):
 
 
 def _roosters():
+    """The names of the roosters that are stored now."""
     with open(wi.ROOSTERS_PATH) as f:
         return set(json.load(f))
 
 
 def _delete(client, csrf):
+    """Try to delete the rooster 'examen' via the web page."""
     r = client.post("/roosters/examen/delete", data={"_csrf": csrf})
     assert r.status_code in (302, 303)
 

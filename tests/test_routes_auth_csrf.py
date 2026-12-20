@@ -1,19 +1,16 @@
-"""
-Route-level tests for the auth + CSRF wiring.
+"""Tests for logging in and the CSRF protection, through the real web pages.
 
-The pure-helper tests (test_helpers.py, test_vakanties_fetcher.py, ...)
-cover the data layer well, but they don't catch the kind of mistake
-that breaks logging in: forgetting an @ui_login_required decorator,
-loosening CSRF, regressing the session-fixation defense in /login.
-This file exercises the actual Flask routing through the test client
-so those failures surface as red tests instead of as a broken UI.
+The tests of the helper functions (test_helpers.py, test_vakanties_fetcher.py,
+...) cover the data well, but they don't catch the kind of mistake that breaks
+logging in: forgetting an @ui_login_required decorator, making the CSRF check
+less strict, or breaking the protection against session fixation in /login.
+This file goes through the real Flask pages with the test client, so such
+mistakes show up as failing tests instead of as a broken website.
 
-Conventions used:
-- `client`           = anonymous test client, isolated tmp dirs.
-- `logged_in_client` = same client, already past POST /login.
-- `csrf_token`       = a CSRF token valid for `logged_in_client`'s session.
-
-All three come from tests/conftest.py.
+Names used (all three come from tests/conftest.py):
+    - `client`           = test client that is not logged in, with its own temporary folders.
+    - `logged_in_client` = the same client, already logged in via POST /login.
+    - `csrf_token`       = a CSRF token that belongs to the session of `logged_in_client`.
 """
 
 from tests._helpers import TEST_PASSWORD, csrf_from_html
@@ -34,9 +31,9 @@ def test_root_redirects_when_anonymous(client):
 
 
 def test_protected_route_redirects_to_login(client):
-    # /roosters has @ui_login_required. Anonymous GET must redirect
-    # rather than serve the page or 401. Pin this so loosening the
-    # decorator (or accidentally removing it) shows up here.
+    # /roosters needs a login (@tab_required). Without a login, a GET must be
+    # sent to /login, instead of showing the page or answering 401. This test
+    # notices it when that check is made weaker or removed by accident.
     r = client.get("/roosters", follow_redirects=False)
     assert r.status_code in (301, 302, 303)
     assert "/login" in r.headers["Location"]
@@ -46,17 +43,17 @@ def test_login_page_renders_for_anonymous(client):
     r = client.get("/login")
     assert r.status_code == 200
     body = r.get_data(as_text=True)
-    # CSRF token must be in the form so the next POST can include it;
-    # if this check fails, the login flow is broken end-to-end.
+    # The CSRF token must be in the form, so the next POST can send it along.
+    # If this fails, logging in doesn't work at all.
     assert csrf_from_html(body)
 
 
 def test_api_settings_get_requires_auth(client):
-    # /api/settings is a JSON endpoint, so @require_admin returns a
-    # JSON 401 instead of redirecting — fetch() callers in the UI
-    # need a machine-readable response. Pin the 401 to catch any
-    # accidental switch back to a redirect that would break the
-    # settings page's JS.
+    # /api/settings returns JSON, so without a login it answers 401 as JSON
+    # instead of sending you to /login: the fetch() requests on the settings
+    # page need an answer they can read. This test notices an accidental change
+    # back to a redirect, which would break the JavaScript of the settings
+    # page.
     r = client.get("/api/settings", follow_redirects=False)
     assert r.status_code == 401
     assert r.get_json() == {"error": "auth_required"}
@@ -79,9 +76,8 @@ def test_login_with_wrong_password_re_renders_form(client):
     )
     assert r.status_code == 200
     body = r.get_data(as_text=True)
-    # A fresh login form should be rendered. We don't pin the exact
-    # flash text — just that we're back on the login page (it has a
-    # password field).
+    # The login form must be shown again. We don't check the exact message
+    # text, only that we are back on the login page (it has a password field).
     assert 'name="password"' in body
 
 
@@ -94,10 +90,10 @@ def test_login_with_correct_password_redirects(client):
         follow_redirects=False,
     )
     assert r.status_code in (302, 303)
-    # The redirect target on success comes from `next_url`; default
-    # for a fresh login (no ?next=) is /roosters per the route. We
-    # don't pin the exact path since changing the default is a UX
-    # decision, but it must NOT be /login.
+    # Where you go after logging in comes from `next_url`; without ?next= it is
+    # the main address '/', which then sends you to your first tab. We don't
+    # check the exact address, because the default is a design choice, but it
+    # must NOT be /login.
     assert "/login" not in r.headers["Location"]
 
 
@@ -107,8 +103,8 @@ def test_login_with_correct_password_redirects(client):
 
 
 def test_login_honours_safe_next_param(client):
-    # A legitimate ?next=/agenda must round-trip through login: the
-    # post-login redirect should land on /agenda, not the default.
+    # A normal ?next=/agenda must survive the login: after logging in you must
+    # land on /agenda, not on the default page.
     r = client.get("/login?next=/agenda")
     csrf = csrf_from_html(r.get_data(as_text=True))
     r = client.post(
@@ -126,6 +122,7 @@ def test_login_honours_safe_next_param(client):
 
 
 def _post_login_with_next(client, next_value):
+    """Log in as admin with the given ?next= value, and return the answer."""
     r = client.get("/login")
     csrf = csrf_from_html(r.get_data(as_text=True))
     return client.post(
@@ -221,8 +218,8 @@ def test_logout_drops_session(logged_in_client, csrf_token):
 
 
 def test_logged_in_client_can_get_roosters(logged_in_client):
-    # Smoke check that the login fixture actually worked. If this
-    # fails, every other authed test below is questionable.
+    # Quick check that the login fixture really worked. If this fails, all
+    # tests below that need a login can't be trusted.
     r = logged_in_client.get("/roosters")
     assert r.status_code == 200
 
@@ -231,9 +228,8 @@ def test_api_settings_returns_json_when_authed(logged_in_client):
     r = logged_in_client.get("/api/settings")
     assert r.status_code == 200
     body = r.get_json()
-    # Pin the expected keys — the same set health_check.py probes for.
-    # If any disappear, integration probes break and the bug shows
-    # here first.
+    # The expected keys: the same ones health_check.py checks. If one
+    # disappears, those checks break, and this test notices it first.
     for key in (
         "volume_percent",
         "max_file_size_mb",
@@ -285,13 +281,11 @@ def test_post_with_correct_csrf_passes_csrf_check(logged_in_client, csrf_token):
 
 
 def test_csrf_check_skipped_for_basic_auth_api(client):
-    # /api/effectief-rooster is the daemon endpoint — Basic Auth from
-    # localhost, no browser session, so CSRF doesn't apply. The
-    # before_request handler explicitly bypasses the check for that
-    # path. Pin the bypass: a POST-like miss without CSRF should not
-    # come back as 'CSRF token invalid'. (The route only accepts GET,
-    # so what we actually verify is that the response isn't the
-    # generic CSRF-400.)
+    # /api/effectief-rooster is the address for the daemon: Basic Auth from
+    # this machine, no browser session, so CSRF doesn't apply. The route only
+    # accepts GET, and the CSRF check only looks at POST requests, so no
+    # exception is needed. What we check is that the answer is not the general
+    # CSRF error 400.
     r = client.get("/api/effectief-rooster")
     body = r.get_data(as_text=True)
     assert "CSRF" not in body

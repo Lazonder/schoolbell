@@ -1,17 +1,18 @@
-"""Tests for the @tab_required decorator and the root redirect.
+"""Tests for the @tab_required decorator and for where the main address '/' sends
+you.
 
-Coverage matrix (the decorator's behaviour, pinned by these tests):
+What the decorator does (checked by these tests):
 
-                 | HTML route            | API route (/api/*)
+                 | normal page           | API address (/api/*)
     -------------|-----------------------|-------------------------
-    Anonymous    | 302 to /login?next=.. | 401 auth_required
-    No tab       | 403                   | 403 tab_required
-    Has tab      | 200                   | 200
-    Admin (["*"])| 200                   | 200
+    not logged in| 302 to /login?next=.. | 401 auth_required
+    no tab       | 403                   | 403 tab_required
+    has the tab  | 200                   | 200
+    admin (["*"])| 200                   | 200
 
-Also: the bare ``/`` redirect sends each user to the first tab they
-can see — admins to /agenda, restricted users to wherever their first
-allowed tab lives, users without any tab back to /login.
+Also: the main address ``/`` sends each user to the first tab they can see:
+admins to /agenda, users with limited rights to their first allowed tab, and
+users without any tab back to /login.
 """
 
 from core import users as core_users
@@ -97,8 +98,8 @@ def test_api_route_with_tab_returns_200(client):
     assert _login(client, "anna", "passw0rd!").status_code in (302, 303)
     r = client.get("/api/settings")
     assert r.status_code == 200
-    # Body shape is just a sanity check — Settings.load() returns a
-    # dataclass dump. We only care that we got past the gate.
+    # The content is only a quick check (Settings.load() as a dict). What
+    # matters is that we got past the check.
     body = r.get_json()
     assert isinstance(body, dict)
     assert "taal" in body
@@ -108,11 +109,11 @@ def test_api_route_with_tab_returns_200(client):
 
 
 def test_standaardweek_is_separate_from_roosters(client):
-    """A user with ONLY 'roosters' can't reach /standaardweek.
+    """A user with ONLY 'roosters' can't open /standaardweek.
 
-    Pin the design choice that /standaardweek is a separate tab key
-    rather than rolled into /roosters. If a future refactor merges
-    them, this test fails and forces a deliberate decision.
+    This checks the choice that /standaardweek has its own tab, instead of
+    being part of /roosters. If someone later combines them, this test fails,
+    so it has to be a conscious decision.
     """
     core_users.create_user("anna", "passw0rd!", "gebruiker", ["roosters"])
     assert _login(client, "anna", "passw0rd!").status_code in (302, 303)
@@ -176,13 +177,12 @@ def test_login_lands_restricted_user_on_their_own_tab(client):
 
 
 def test_root_logs_out_user_without_any_tab(client):
-    """An empty tabs list shouldn't trap the user in a 403 loop.
+    """An empty tabs list must not leave the user stuck on error 403.
 
-    Edge case for misconfigured accounts: an admin created a user
-    and then explicitly granted them no tabs. The bare-site route
-    clears their session and sends them to /login so they can at
-    least leave gracefully. (It used to redirect via GET /logout,
-    but that route is POST-only now.)
+    This is for a wrongly set up account: an admin made a user and gave them no
+    tabs at all. The main address empties their session and sends them to
+    /login, so they can at least get out. (It used to send them to GET /logout,
+    but that address only accepts POST now.)
     """
     core_users.create_user("ghost", "passw0rd!", "gebruiker", [])
     assert _login(client, "ghost", "passw0rd!").status_code in (302, 303)

@@ -1,12 +1,24 @@
-"""
-Shared fixtures for route-level Flask tests.
+"""Shared fixtures for the tests: things that many tests need, set up in one
+place.
 
-webinterface reads several environment variables and the BASE_DIR
-constant at import time, so anything tests want to control (admin
-credentials, session secret, data dir) must be set up *before* the
-first `import webinterface` happens. Conftest.py is loaded by pytest
-ahead of any test module in this directory, which makes it the right
-place to do that bootstrap.
+Some words from pytest (the program that runs the tests) that you will see in
+all test files:
+
+- fixture: a function marked with @pytest.fixture that prepares something for a
+  test, like a logged-in browser (``logged_in_client``). A test asks for it by
+  using its name as a parameter. autouse=True means: every test gets it,
+  without asking.
+- monkeypatch: a fixture that temporarily replaces a value (for example a file
+  path) during one test, and puts the old value back afterwards.
+- tmp_path: a fixture that gives each test its own new, empty temporary folder.
+- test client: a fake browser from Flask. It sends requests straight to the
+  app, without a real network or server.
+
+webinterface reads several environment variables and the BASE_DIR setting at
+the moment it is imported. So everything the tests want to control (admin
+login, session secret, data folder) must be set *before* the first `import
+webinterface`. pytest loads conftest.py before any test file in this folder, so
+this is the right place to do that.
 """
 
 import os
@@ -17,33 +29,33 @@ from werkzeug.security import generate_password_hash
 from tests._helpers import TEST_PASSWORD, csrf_from_html
 
 # ---------------------------------------------------------------------------
-# Module-level setup
+# Setup when this file loads
 # ---------------------------------------------------------------------------
 
-# TEST_PASSWORD lives in _helpers so test modules can import it too;
-# the matching hash is generated at conftest-import time below and
-# exported as SCHOOLBELL_WEB_PWHASH so webinterface picks it up. The
-# real install.sh-generated hash on the user's machine never matches,
-# which is exactly what we want during tests: the credentials a route
-# sees come entirely from this file.
+# TEST_PASSWORD lives in _helpers, so test files can import it too. The
+# matching hash is made below, when this file loads, and put in
+# SCHOOLBELL_WEB_PWHASH, so webinterface uses it. The real hash that install.sh
+# made on a school machine never matches, which is exactly what we want during
+# tests: the login a page sees comes entirely from this file.
 
 os.environ.setdefault("SCHOOLBELL_WEB_USER", "admin")
-# Daemon basic-auth path. webinterface itself doesn't use this, but
-# importing schoolbelldaemon (e.g. via test_daemon_*.py) hard-fails
-# without it, so we set it for sibling test files.
+# The password the daemon uses for Basic Auth. webinterface itself doesn't use
+# it, but importing schoolbelldaemon (for example in test_daemon_*.py) stops
+# with an error without it, so we set it for those test files.
 os.environ.setdefault("SCHOOLBELL_WEB_PASS", "daemon-pass")
 os.environ["SCHOOLBELL_WEB_PWHASH"] = generate_password_hash(TEST_PASSWORD)
 os.environ.setdefault("SCHOOLBELL_SECRET", "test-secret-key-for-flask-session-only")
-# The test client speaks plain HTTP, so cookies marked Secure would
-# never come back. Force the flag off for tests.
+# The test client uses plain HTTP, so cookies marked Secure (HTTPS only) would
+# never come back. Switch that off for the tests.
 os.environ["SCHOOLBELL_SECURE_COOKIES"] = "0"
 
-# Import after env is set up.
+# Import only now that the environment is ready.
 import webinterface  # noqa: E402
 
-# Multi-user user store. Tests need to redirect its USERS_PATH alongside
-# webinterface.DATA_DIR so the before_request bootstrap doesn't write
-# to the developer's real data/users.json on the host machine.
+# The list of users. The tests point its USERS_PATH to the same temporary
+# folder as webinterface.DATA_DIR, so creating the first user (before each
+# request) never writes to the real data/users.json on the developer's
+# computer.
 from core import users as core_users  # noqa: E402
 
 
@@ -69,14 +81,13 @@ def _isolate_config(tmp_path, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _reset_login_rate_limiter():
-    """Clear the in-memory login throttle between tests.
+    """Empty the memory of failed logins between tests.
 
-    The limiter in blueprints.auth is module-global state keyed on
-    client IP. Every test client posts from the same 127.0.0.1, so
-    without this reset the failed-login attempts of unrelated tests
-    would accumulate across the suite and trip the throttle at
-    random. Tests that exercise the throttle itself build their own
-    failure count within a single test body.
+    The limit on login attempts (in blueprints.auth) remembers failed attempts
+    per IP address, in memory, for the whole program. Every test client sends
+    from the same 127.0.0.1, so without this the failed logins of unrelated
+    tests would add up and suddenly hit the limit. Tests that test the limit
+    itself make their own failed attempts inside one test.
     """
     from blueprints import auth as auth_blueprint
     auth_blueprint._failed_logins.clear()
@@ -86,13 +97,12 @@ def _reset_login_rate_limiter():
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
-    """Anonymous Flask test client with isolated state directories.
+    """Test client that is not logged in, with its own empty data folders.
 
-    Every test starts from empty data/ and audio/ trees so there's no
-    cross-test coupling and no risk of touching the user's real files.
-    Each module-level path constant in webinterface that any route
-    might write to is redirected via monkeypatch — `setattr` undoes
-    itself at the end of the test.
+    Every test starts with empty data/ and audio/ folders, so tests can't
+    influence each other and never touch the real files. Every path setting in
+    webinterface that a page might write to is pointed to the temporary folder
+    with monkeypatch, which puts the old value back after the test.
     """
     data_dir = tmp_path / "data"
     audio_dir = tmp_path / "audio"
@@ -127,11 +137,11 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(
         webinterface, "STOP_FLAG_PATH", str(data_dir / "stop_playback")
     )
-    # core.users keeps its own path constant (it deliberately doesn't
-    # import webinterface to avoid a circular dependency, see
-    # core/users.py header). Redirect it to the same tmp dir so the
-    # before_request bootstrap writes to data_dir/users.json instead
-    # of the real one on disk.
+    # core.users keeps its own path setting (it doesn't import webinterface on
+    # purpose, to avoid two files importing each other; see the top of
+    # core/users.py). Point it to the same temporary folder, so creating the
+    # first user writes to data_dir/users.json instead of the real file on
+    # disk.
     monkeypatch.setattr(
         core_users, "USERS_PATH", str(data_dir / "users.json")
     )
@@ -141,12 +151,12 @@ def client(tmp_path, monkeypatch):
 
 @pytest.fixture
 def logged_in_client(client):
-    """Test client that's already past /login.
+    """Test client that is already logged in.
 
-    Performs a real POST to /login so session state matches a normal
-    browser flow (cookie set, csrf token seeded, session['user']
-    populated). Tests that exercise the login flow itself should use
-    the plain `client` fixture so they can drive the POST themselves.
+    It really sends the /login form, so the session is the same as for a normal
+    browser (cookie set, CSRF token made, session['user'] filled in). Tests
+    that test the login itself should use the plain `client` fixture, so they
+    can send the form themselves.
     """
     r = client.get("/login")
     csrf = csrf_from_html(r.get_data(as_text=True))
@@ -161,12 +171,12 @@ def logged_in_client(client):
 
 @pytest.fixture
 def csrf_token(logged_in_client):
-    """A CSRF token valid for the `logged_in_client` session.
+    """A CSRF token that belongs to the `logged_in_client` session.
 
-    The token is per-session (not per-page), so any rendered authed
-    page works. We pull from /roosters because it's a plain GET that
-    doesn't depend on data files existing — keeping the fixture
-    cheap and free of incidental dependencies.
+    The token is the same for the whole session (not one per page), so any page
+    that needs a login will do. We take it from /roosters, because that page
+    also works when no data files exist yet. That keeps this fixture quick and
+    independent.
     """
     r = logged_in_client.get("/roosters")
     return csrf_from_html(r.get_data(as_text=True))

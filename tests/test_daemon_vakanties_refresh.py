@@ -1,15 +1,13 @@
-"""
-Tests for the daemon's vakanties auto-refresh trigger.
+"""Tests for when the daemon refreshes the holiday data by itself.
 
-Only the date/state guard logic is exercised here — the actual fetch
-and write paths live in vakanties_fetcher (covered by its own tests)
-and the daemon's main loop (integration territory). The interesting
-question this file answers is: 'given a date and a state file, do we
-attempt a refresh?' That decision is the entire correctness of the
-periodic refresh, so it gets pinned down with explicit cases.
+Only the decision is tested here. Downloading and saving are in
+vakanties_fetcher (which has its own tests), and the daemon's main loop is hard
+to test on its own. The question this file answers: 'given a date and a state
+file, do we try a refresh?' Whether the automatic refresh works correctly
+depends completely on that decision, so it is checked with clear examples.
 
-Trigger rule under test: refresh if last_success_at is more than
-VAKANTIES_REFRESH_INTERVAL_DAYS ago (or never / corrupt).
+The rule being tested: refresh when last_success_at is more than
+VAKANTIES_REFRESH_INTERVAL_DAYS ago (or never, or the state file is broken).
 """
 
 from datetime import date, datetime, timedelta, timezone
@@ -120,7 +118,8 @@ def test_recent_success_wins_over_old_attempt():
 
 
 def test_refresh_state_save_load_roundtrip(tmp_path, monkeypatch):
-    # Verify the on-disk format actually roundtrips cleanly.
+    """Saving and loading the state file gives back exactly what was saved."""
+    # Check that the file on disk can be read back without changes.
     monkeypatch.setattr(
         daemon,
         "VAKANTIES_FETCH_STATE_PATH",

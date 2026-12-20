@@ -14,6 +14,7 @@ EXPECTED = {
 
 
 def _assert_headers(resp):
+    """Check that the answer has all the expected security headers."""
     for name, value in EXPECTED.items():
         assert resp.headers.get(name) == value, f"{name} missing/wrong"
 

@@ -16,15 +16,20 @@ from core.dates import iso_week_key
 
 
 def _week(weeks_ahead: int) -> str:
+    """The week key (like '2026-W49') of the week ``weeks_ahead`` weeks from now.
+    """
     return iso_week_key(date.today() + timedelta(weeks=weeks_ahead))
 
 
 def _seed_weken_uit(data: dict):
+    """Write ``data`` to weken_uit.json, as the starting situation of a test.
+    """
     with open(wi.WEEKDISABLE_PATH, "w") as f:
         json.dump(data, f)
 
 
 def _read_weken_uit() -> dict:
+    """Read weken_uit.json back after the test did something."""
     with open(wi.WEEKDISABLE_PATH) as f:
         return json.load(f)
 

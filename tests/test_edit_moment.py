@@ -15,6 +15,8 @@ import webinterface as wi
 
 
 def _seed_two_moments():
+    """Write one rooster 'School' with two moments (one with a warning bell).
+    """
     # edit-moment validates that `bestand` exists in AUDIO_DIR, so the
     # referenced file must actually be there (content is irrelevant).
     with open(os.path.join(wi.AUDIO_DIR, "country.mp3"), "wb") as f:

@@ -1,17 +1,16 @@
-"""
-Tests for the language-picker plumbing (issue #29 phase 1).
+"""Tests for choosing the language (first step of the translation work, issue
+#29).
 
-This phase only wires up the machinery — it does NOT mark any
-strings for translation. So these tests check:
+When these tests were written, only the language choice itself existed; the
+texts were translated later (see test_i18n_phase2_rendering.py). These tests
+check:
 
-- Settings.taal default and forward-compat with older config files.
-- _apply_settings_payload accepts the supported locales + 'auto'
-  and rejects anything else.
-- core.i18n.select_locale picks the right language given the
-  setting and (for 'auto') the Accept-Language header.
-
-Phase 2 will mark strings; phase 3+ will add translations and
-those will need their own tests for actual localized rendering.
+- the default of Settings.taal, and that older config files without it still
+  load;
+- _apply_settings_payload accepts our languages plus 'auto' and refuses
+  anything else;
+- core.i18n.select_locale picks the right language from the setting and, for
+  'auto', from the Accept-Language header (the languages the browser prefers).
 """
 
 import json
@@ -74,7 +73,9 @@ def test_settings_load_handles_missing_taal_key(temp_config):
 
 
 def _apply(payload):
-    """Run _apply_settings_payload inside an app context so abort() works."""
+    """Run _apply_settings_payload inside a Flask app context (the setting Flask
+    needs to handle a request), so abort() works.
+    """
     s = Settings()
     with webinterface.app.test_request_context():
         _apply_settings_payload(s, payload)
@@ -146,6 +147,7 @@ def test_select_locale_falls_back_when_settings_corrupt(monkeypatch):
     # Config-file parse error → Settings.load() raises. The selector
     # must not crash the request; serve the default locale instead.
     def boom():
+        """Fake Settings.load() that fails, like with a broken config.json."""
         raise RuntimeError("config.json: broken")
 
     monkeypatch.setattr(Settings, "load", staticmethod(boom))

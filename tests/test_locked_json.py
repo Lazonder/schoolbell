@@ -1,18 +1,17 @@
-"""
-Tests for locked_json() — the read-modify-write context manager that
-serializes concurrent writers on a JSON state file.
+"""Tests for locked_json(): read, change and save a JSON data file while it is
+locked, so that two writers at the same moment wait for each other.
 
-The interesting case is concurrency: two threads each load the file,
-each append a record, and each save. Without locking, the second
-saver overwrites the first's changes (lost update). With locking,
-both updates land — the second writer reads what the first one just
-saved, then appends on top of that.
+The interesting case is two at the same time: two threads each read the file,
+each add a record, and each save. Without the lock the second save overwrites
+the first one's change (a "lost update"). With the lock both changes are kept:
+the second writer reads what the first one just saved, and adds to that.
 
-We use threading because Gunicorn's default deployment for this app
-is workers × threads, and Python threads (despite the GIL) are
-exactly the case that breaks unlocked read-modify-write: I/O releases
-the GIL and the second thread wakes up after the first's load but
-before the first's save.
+We use threads because on the school machine Gunicorn runs this app with
+several workers and threads. Python threads are exactly the case that breaks a
+read-change-save without a lock: while one thread waits for the disk, the other
+thread can run, so it can read after the first one's read but before the first
+one's save. (Python's GIL, the rule that only one thread runs Python code at a
+time, doesn't prevent this.)
 """
 
 import threading
@@ -21,6 +20,8 @@ import webinterface
 
 
 def test_locked_json_basic_roundtrip(tmp_path):
+    """Reading, changing and saving through locked_json gives back what was saved.
+    """
     p = str(tmp_path / "state.json")
 
     with webinterface.locked_json(p, {"items": []}) as (data, save):
@@ -52,8 +53,9 @@ def test_locked_json_skip_save_does_not_persist(tmp_path):
 
 
 def test_locked_json_serializes_concurrent_writers(tmp_path):
-    """The race we're guarding against: two threads each append one
-    item. Without a lock, one append is lost. With a lock, both land."""
+    """Two threads that each add one item: without a lock, one item would be lost;
+    with the lock, both are kept.
+    """
     p = str(tmp_path / "state.json")
 
     # Seed the file with an empty list.
@@ -64,8 +66,10 @@ def test_locked_json_serializes_concurrent_writers(tmp_path):
     barrier = threading.Barrier(n_threads)
 
     def worker(i):
-        # All threads line up at the barrier so they hit the lock at
-        # roughly the same time — that's the worst case for races.
+        """Add one number to the list in the file, while holding the lock."""
+        # All threads wait at the barrier (a meeting point) until everyone is
+        # there, so they reach the lock at about the same moment. That is the
+        # hardest case for the lock.
         barrier.wait()
         with webinterface.locked_json(p, {"items": []}) as (data, save):
             data["items"].append(i)

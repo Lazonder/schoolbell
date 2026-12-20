@@ -52,12 +52,15 @@ class _FakeMusic:
     """Stand-in for pygame.mixer.music: busy until stop() is called."""
 
     def __init__(self):
+        """Start as 'playing'."""
         self.stopped = False
 
     def get_busy(self):
+        """True as long as stop() has not been called."""
         return not self.stopped
 
     def stop(self):
+        """Stop the fake sound."""
         self.stopped = True
 
 
@@ -99,6 +102,7 @@ def test_watcher_ignores_stale_flag(tmp_path, fake_mixer, monkeypatch):
     import threading
 
     def end_playback():
+        """After a short moment, let the fake sound end by itself."""
         time.sleep(0.05)
         fake_mixer.stopped = True  # simulates the sound finishing
 

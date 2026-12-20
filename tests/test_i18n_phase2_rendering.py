@@ -1,15 +1,12 @@
-"""
-End-to-end tests that the English locale actually renders English.
+"""Tests that the pages really show English when English is chosen.
 
-Phase 1 of the i18n work proved the picker plumbing. Phase 2 marked
-all UI strings and shipped translations/en/. This test file locks
-that working state in: if a future change reverts a {% trans %},
-forgets to ship a .mo, or breaks the locale selector, these tests
-fail loudly.
+The first step of the translation work made the language choice work; the
+second step marked all texts for translation and added translations/en/. This
+file makes sure it stays working: if a later change removes a {% trans %},
+forgets a .mo file, or breaks the language choice, these tests fail clearly.
 
-The Dutch source language doesn't need a separate test — every
-existing route test already renders the Dutch UI implicitly (no
-'taal' field set in their tmp config -> default 'nl').
+Dutch needs no separate test: every other page test already shows the Dutch
+pages (no 'taal' in their temporary config, so the default 'nl').
 """
 
 import re
@@ -72,8 +69,8 @@ def test_settings_page_renders_in_english_when_taal_is_en(client, monkeypatch):
     assert "Language" in body, "'Language' label missing"
     assert "Theme" in body, "'Theme' label missing"
 
-    # Dutch source words absent. Pin a few that have no innocent
-    # English overlap so the assertion is unambiguous.
+    # The Dutch words must be gone. We check a few that never appear in the
+    # English text by accident, so the check is clear.
     assert "Belvolume:" not in body, "Dutch 'Belvolume:' leaked"
     assert "Voorkeuren</h1>" not in body, "Dutch 'Voorkeuren' heading leaked"
 

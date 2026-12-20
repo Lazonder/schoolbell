@@ -1,15 +1,14 @@
-"""
-Unit tests for the huisstijl validation in webinterface._apply_settings_payload.
+"""Unit tests for the checks on the house-style settings in
+_apply_settings_payload.
 
-The dataclass tests in test_settings_lock.py pin storage and forward-
-compat. This file pins the boundary where untrusted JSON from the
-browser meets the Settings object: invalid values must raise (Flask
-abort) so the file is never saved, and valid values must end up on
-the dataclass.
+The tests in test_settings_lock.py check saving and loading. This file checks
+the point where JSON from the browser (which we can't trust) meets the Settings
+object: a wrong value must stop with an error (Flask's abort), so the file is
+never saved, and a good value must end up in Settings.
 
-Calling _apply_settings_payload() directly avoids the full Flask
-test-client setup. It needs an active app/request context for
-Flask's abort() to work, hence the wrapping app.test_request_context.
+We call _apply_settings_payload() directly, so we don't need the whole test
+client. Flask's abort() only works inside a request context (the setting Flask
+needs to handle a request), so we wrap the call in app.test_request_context.
 """
 
 import os
@@ -31,12 +30,12 @@ from settings_store import Settings  # noqa: E402
 
 
 def _apply(payload):
-    """Run validation against a fresh Settings inside an app context.
+    """Run the checks on a new Settings object inside a request context.
 
-    abort() requires a request/app context to look up handlers; we
-    don't actually issue a request, just give Flask the context it
-    needs. Returns the mutated Settings on success; re-raises the
-    HTTPException on failure so tests can pin the status code.
+    abort() needs a request context to work; we don't really send a request, we
+    only give Flask the context it needs. Returns the changed Settings when all
+    is well; when a check fails, the error (HTTPException) is raised again, so
+    the test can check the status code.
     """
     s = Settings()
     with webinterface.app.test_request_context():
@@ -61,10 +60,10 @@ def test_huisstijl_unknown_value_rejected():
 
 
 def test_huisstijl_case_insensitive_input_normalized():
-    # The validator does .strip().lower() before comparing, so the
-    # browser sending 'Aangepast' (capitalized from a select option)
-    # still works. Pin this — relaxing to a case-sensitive compare
-    # would silently break the form submit.
+    # The check does .strip().lower() before comparing, so the browser can send
+    # 'Aangepast' (with a capital, from the dropdown) and it still works. If
+    # someone made the comparison case-sensitive, the form would quietly stop
+    # working; this test notices that.
     s = _apply({"huisstijl": "Aangepast"})
     assert s.huisstijl == "aangepast"
 
@@ -105,10 +104,10 @@ def test_three_custom_color_fields_validated_independently():
 
 
 def test_invalid_table_color_does_not_corrupt_other_fields():
-    # If one of the three is invalid the request should fail with 400
-    # *before* mutating Settings — the file lock that wraps the call
-    # then unwinds without saving. Pin this by checking the partially-
-    # applied settings: bg should NOT have been written.
+    # If one of the three is wrong, the request must fail with 400 *before*
+    # Settings is changed; the file lock around the call then ends without
+    # saving. We check this by looking at the half-changed settings: bg must
+    # NOT have been written.
     s = Settings()
     with webinterface.app.test_request_context():
         with pytest.raises(HTTPException):

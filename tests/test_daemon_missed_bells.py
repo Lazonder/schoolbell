@@ -31,12 +31,16 @@ def test_seconds_late_invalid_time():
 
 
 def _record_speel_bel(monkeypatch):
+    """Replace speel_bel by a fake that only remembers which bells would ring.
+    """
     rung = []
     monkeypatch.setattr(daemon, "speel_bel", lambda bestand, naam="", tijd="": rung.append(tijd))
     return rung
 
 
 def _point_log_to(tmp_path, monkeypatch):
+    """Let the daemon write its log to a temporary file, and return that file.
+    """
     monkeypatch.setattr(daemon, "DATA_DIR", str(tmp_path))
     log = tmp_path / "events.jsonl"
     monkeypatch.setattr(daemon, "EVENTS_LOG_PATH", str(log))

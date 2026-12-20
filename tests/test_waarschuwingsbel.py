@@ -1,13 +1,12 @@
-"""
-Tests for the optional warning-bell feature.
+"""Tests for the optional warning bell (a bell some minutes before the main bell).
 
-Two halves:
-- webinterface side: normalize_and_sort_moments preserves valid
-  warn_min/warn_bestand, drops half-configured/invalid combos, and
-  stays forward-compatible with legacy roosters.json files.
-- daemon side: apply_day_schedule adds a second scheduled job at
-  (tijd - warn_min) when both fields are set; _subtract_minutes
-  returns None when the warning would land before midnight.
+Two parts:
+- web app: normalize_and_sort_moments keeps a valid warn_min/warn_bestand,
+  removes half-filled or wrong combinations, and keeps working with older
+  roosters.json files without these fields.
+- daemon: apply_day_schedule plans a second job at (tijd - warn_min) when both
+  fields are set; _subtract_minutes returns None when the warning would fall
+  before midnight.
 """
 
 import json
@@ -69,9 +68,9 @@ def test_normalize_drops_warning_above_60_minutes():
 
 
 def test_normalize_handles_legacy_moment_without_warning_keys():
-    # Forward-compat: existing roosters.json rows from before this
-    # feature must round-trip unchanged (apart from tijd
-    # normalization that already happened).
+    # Older files must keep working: rows in roosters.json from before this
+    # feature must come back unchanged (apart from the cleaned-up time, which
+    # already happened).
     out = webinterface.normalize_and_sort_moments([
         {"tijd": "10:00", "naam": "Pauze", "bestand": "bel.mp3"},
     ])
@@ -98,11 +97,12 @@ def test_normalize_coerces_string_warn_min():
 
 
 # ---------------------------------------------------------------------------
-# add_moment route — form handling end-to-end
+# add_moment page: from submitting the form to the saved file
 # ---------------------------------------------------------------------------
 
 
 def _seed_rooster(rooster="Standaard"):
+    """Write two sound files and an empty rooster with the given name."""
     # add-moment validates that bestand/warn_bestand exist in
     # AUDIO_DIR, so seed the files the tests reference (content is
     # irrelevant — only existence is checked).
@@ -136,10 +136,9 @@ def test_add_moment_with_warning_persists_both_fields(logged_in_client, csrf_tok
 
 
 def test_add_moment_without_warning_omits_warn_keys(logged_in_client, csrf_token):
-    # The common case — no warning configured. Empty warn_min and
-    # warn_bestand must round-trip as a clean moment with no extra
-    # keys, so existing tooling and the daemon's old code path
-    # don't see surprise fields.
+    # The most common case: no warning. An empty warn_min and warn_bestand must
+    # give a clean moment without extra keys, so other tools and the daemon's
+    # older code don't get unexpected fields.
     _seed_rooster()
     r = logged_in_client.post(
         "/roosters/Standaard/add-moment",
@@ -293,8 +292,8 @@ def test_apply_day_schedule_skips_midnight_crossing_warning(monkeypatch):
 
 
 def test_apply_day_schedule_handles_moment_without_warning(monkeypatch):
-    # Legacy moment shape (no warn_* keys). Must plan the main bell
-    # only, no extra job, no errors.
+    # A moment in the old form (no warn_* keys). Must plan only the main bell:
+    # no extra job, no errors.
     plans: list[tuple] = []
     monkeypatch.setattr(
         daemon, "plan_job_at",

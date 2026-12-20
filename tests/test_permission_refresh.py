@@ -1,11 +1,10 @@
-"""Tests for _refresh_user_permissions: session syncs with users.json.
+"""Tests for _refresh_user_permissions: the session follows users.json.
 
-rol/tabs used to be cached in the session at login, so permission
-changes (or account deletion!) only took effect when the user logged
-back in. The before_request hook now re-reads the user record on
-every request. These tests pin the three behaviors that matter:
-revoked tab → immediate 403, granted tab → immediate access,
-deleted user → immediate logout.
+The role and tabs used to be stored in the session at login, so a change of
+rights (or deleting the account!) only took effect when the user logged in
+again. Now the user record is read again before every request. These tests
+check the three things that matter: a tab taken away -> error 403 right away; a
+tab given -> access right away; a deleted user -> logged out right away.
 """
 
 from core import users as core_users
@@ -13,6 +12,7 @@ from tests._helpers import csrf_from_html
 
 
 def _login_as(client, username, password):
+    """Log in with this user name and password, like a browser would."""
     r = client.get("/login")
     csrf = csrf_from_html(r.get_data(as_text=True))
     r = client.post(

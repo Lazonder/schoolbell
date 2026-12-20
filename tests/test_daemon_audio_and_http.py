@@ -30,19 +30,24 @@ class FakeMusic:
     """Stand-in for pygame.mixer.music that records what was called."""
 
     def __init__(self):
+        """Start with nothing loaded and nothing played."""
         self.loaded = None
         self.played = False
 
     def set_volume(self, v):
+        """Pretend to set the volume (does nothing)."""
         pass
 
     def load(self, path):
+        """Remember which file was loaded."""
         self.loaded = path
 
     def play(self):
+        """Remember that play() was called."""
         self.played = True
 
     def get_busy(self):
+        """Say the sound is not playing (any more)."""
         # Tells the stop-flag watcher thread the sound already ended,
         # so it exits straight away.
         return False
@@ -65,6 +70,7 @@ def bell_env(tmp_path, monkeypatch):
 
 
 def _read_events(path):
+    """Read the log file: one dict per line."""
     return [json.loads(line) for line in path.read_text().splitlines()]
 
 
@@ -74,6 +80,9 @@ def test_bell_retries_mixer_init_and_plays(bell_env, monkeypatch):
     state = {"ready": False, "init_calls": 0}
 
     def fake_init():
+        """Fake mixer start that works: count the call and mark the mixer as
+        ready.
+        """
         state["init_calls"] += 1
         state["ready"] = True
 
@@ -92,6 +101,8 @@ def test_bell_logs_real_reason_when_audio_stays_unavailable(bell_env, monkeypatc
     # Sound card still not usable: log an error that carries the real
     # reason from SDL/ALSA, not pygame's vague 'mixer not initialized'.
     def failing_init():
+        """Fake mixer start that fails, like when the sound card can't be opened.
+        """
         raise pygame.error("ALSA: Couldn't open audio device: Permission denied")
 
     monkeypatch.setattr(pygame.mixer, "get_init", lambda: None)
@@ -110,6 +121,9 @@ def test_bell_logs_real_reason_when_audio_stays_unavailable(bell_env, monkeypatc
 def test_bell_skips_init_when_mixer_already_ready(bell_env, monkeypatch):
     # Normal case: mixer was initialised at boot. No second init.
     def unexpected_init():
+        """Must never be called: makes the test fail if the mixer is started
+        again.
+        """
         raise AssertionError("init should not be called")
 
     monkeypatch.setattr(pygame.mixer, "get_init", lambda: (44100, -16, 2))
@@ -126,11 +140,11 @@ def test_bell_skips_init_when_mixer_already_ready(bell_env, monkeypatch):
 
 
 def _start_flaky_server(drop_first_n):
-    """Tiny HTTP server on 127.0.0.1 that closes the first N connections
-    without sending a response, then answers normally.
+    """Tiny web server on 127.0.0.1 that closes the first N connections without
+    answering, and then answers normally.
 
-    'Close without response' is exactly what the daemon sees when
-    Gunicorn shuts an idle keep-alive connection just as the next
+    'Closed without an answer' is exactly what the daemon sees when Gunicorn
+    closes a connection that was waiting (keep-alive) at the moment the next
     request arrives.
     """
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -141,6 +155,9 @@ def _start_flaky_server(drop_first_n):
     port = srv.getsockname()[1]
 
     def serve():
+        """Tiny web server: drop the first connections without an answer, then
+        answer normally.
+        """
         for i in range(drop_first_n + 1):
             try:
                 conn, _ = srv.accept()
@@ -164,8 +181,8 @@ def _start_flaky_server(drop_first_n):
 
 
 def test_plain_session_fails_on_dropped_connection():
-    # Sanity check that the fake server reproduces the logbook error:
-    # a session without retries gives up straight away.
+    # Check first that the fake server really causes the error from the
+    # Logboek: a session without retries gives up straight away.
     url = _start_flaky_server(drop_first_n=1)
     with pytest.raises(requests.exceptions.ConnectionError) as exc:
         requests.Session().get(url, timeout=5)

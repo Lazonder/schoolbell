@@ -60,8 +60,8 @@ def test_now_page_does_not_require_login(client):
     r = client.get("/now")
     assert r.status_code == 200
     body = r.get_data(as_text=True)
-    # Pin a couple of identifying strings so a typo'd template path
-    # (rendering some other page with a 200) shows up.
+    # Check for a few texts that are only on this page, so a wrong template
+    # name (showing another page with 200) is noticed.
     assert "Volgende bel" in body or "Geen bel" in body
     assert "/api/now" in body
 
@@ -87,9 +87,9 @@ def test_api_now_returns_bell_when_data_seeded(client):
     _seed_rooster()
     r = client.get("/api/now")
     body = r.get_json()
-    # Whether 'bell' is None depends on the wall clock at test time
-    # (after 14:00 there's nothing left). What we can pin is shape:
-    # if a bell is returned, it has all the expected keys.
+    # Whether 'bell' is None depends on the time of day when the test runs
+    # (after 14:00 there is nothing left). What we can check is the form: if a
+    # bell is returned, it has all the expected fields.
     if body["bell"] is not None:
         for key in ("naam", "tijd", "bestand", "seconds_until", "datum"):
             assert key in body["bell"], f"missing key: {key}"
@@ -154,8 +154,8 @@ def test_next_bell_returns_first_when_called_before_school(seeded):
 
 
 def test_next_bell_seconds_until_correct(seeded):
-    # 09:59:00 → 10:00 bell is 60s away. Pin the math because it's
-    # easy to off-by-one when stripping seconds.
+    # 09:59:00 -> the 10:00 bell is 60 seconds away. We check the sum, because
+    # it is easy to be one off when the seconds are removed.
     fake_now = datetime.combine(date.today(), datetime.strptime("09:59:00", "%H:%M:%S").time())
     nxt = webinterface.next_bell_for_now(fake_now)
     assert nxt is not None

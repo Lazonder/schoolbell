@@ -1,21 +1,22 @@
-"""
-Tests for the LAN-access toggle (Settings.lan_toegang).
+"""Tests for the LAN access switch (Settings.lan_toegang): may other computers on
+the network use the website?
 
-Three layers under test:
+Three parts are tested:
 
-1. webinterface.lan_toegang_filter — the before_request hook that
-   refuses non-loopback clients when the setting is off.
-2. webinterface._client_is_loopback — the address check, including
-   the X-Forwarded-For spoofing defence (both the ProxyFix-resolved
-   address AND the direct TCP peer must be loopback).
-3. The lockout guard in blueprints.settings.api_settings_post —
-   switching LAN access off is refused when the request itself comes
-   from the network, because saving it would cut that admin off on
-   their very next request.
+1. webinterface.lan_toegang_filter: the check before each request that refuses
+   visitors from other computers when the switch is off.
+2. webinterface._client_is_loopback: the check whether a request comes from
+   this machine itself ("loopback", 127.0.0.1), including the protection
+   against a faked X-Forwarded-For header (both the address that ProxyFix found
+   AND the address of the real connection must be loopback).
+3. The protection against locking yourself out, in
+   blueprints.settings.api_settings_post: switching LAN access off is refused
+   when the request itself comes from the network, because the admin would then
+   be refused on their very next request.
 
-The Flask test client connects as 127.0.0.1 by default; a remote
-client is simulated with environ_overrides={"REMOTE_ADDR": ...}, and
-the nginx-proxy situation with an X-Forwarded-For header on top.
+The Flask test client connects as 127.0.0.1 by default. A visitor from another
+computer is simulated with environ_overrides={"REMOTE_ADDR": ...}, and a
+request through nginx with an extra X-Forwarded-For header.
 """
 
 import json
@@ -44,6 +45,7 @@ def temp_config(tmp_path, monkeypatch):
 
 
 def _save_lan_toegang(value: bool):
+    """Save the setting lan_toegang (LAN access) with the given value."""
     s = Settings()
     s.lan_toegang = value
     s.save()
@@ -66,7 +68,7 @@ def test_lan_client_allowed_by_default(client):
 
 
 # ---------------------------------------------------------------------------
-# Toggle off: loopback only
+# Switch off: only this machine itself
 # ---------------------------------------------------------------------------
 
 
@@ -96,10 +98,10 @@ def test_proxied_lan_client_refused_when_off(client):
 
 
 def test_spoofed_xff_from_lan_peer_refused_when_off(client):
-    # No nginx in front (e.g. gunicorn bound to the network directly):
-    # a LAN client forges X-Forwarded-For: 127.0.0.1. ProxyFix then
-    # reports a loopback remote_addr, but the direct TCP peer betrays
-    # the client. Must still be refused.
+    # No nginx in front (for example gunicorn listening on the network itself):
+    # a computer on the network fakes the header X-Forwarded-For: 127.0.0.1.
+    # ProxyFix then reports 127.0.0.1, but the address of the real connection
+    # gives the visitor away. They must still be refused.
     _save_lan_toegang(False)
     r = client.get(
         "/login",
@@ -115,8 +117,8 @@ def test_daemon_api_via_loopback_unaffected(client, monkeypatch):
     # stops following schedule changes the moment LAN access is off.
     _save_lan_toegang(False)
     r = client.get("/api/effectief-rooster")
-    # 401 (Basic Auth challenge), NOT 403: the request got past the
-    # LAN filter and reached the endpoint's own authentication.
+    # 401 (Basic Auth asks for a login), NOT 403: the request got past the LAN
+    # check and reached the page's own login check.
     assert r.status_code == 401
 
 
@@ -126,6 +128,8 @@ def test_daemon_api_via_loopback_unaffected(client, monkeypatch):
 
 
 def _post_settings(client, csrf, payload, **kwargs):
+    """Send new settings as JSON to /api/settings, like the settings page does.
+    """
     return client.post(
         "/api/settings",
         data=json.dumps(payload),
@@ -154,9 +158,8 @@ def test_disable_from_lan_refused(logged_in_client, csrf_token):
 
 
 def test_enable_from_lan_allowed(logged_in_client, csrf_token):
-    # Turning LAN access ON from the network is a no-op risk-wise
-    # (it can only ever widen access for the requester), so the
-    # guard must not block it.
+    # Switching LAN access ON from the network is never a risk (it can only
+    # give the visitor more access), so the protection must not block it.
     r = _post_settings(
         logged_in_client,
         csrf_token,
@@ -168,7 +171,7 @@ def test_enable_from_lan_allowed(logged_in_client, csrf_token):
 
 
 # ---------------------------------------------------------------------------
-# Payload parsing
+# Reading the values sent to /api/settings
 # ---------------------------------------------------------------------------
 
 
