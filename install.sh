@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
 # IVKO Schoolbel installer
-# Doelplatform: elke Debian/Ubuntu-achtige met systemd — Raspberry Pi
-# OS, Debian, Ubuntu (ook op een oude laptop). Getest op Raspberry Pi
-# OS (Debian). Niets hieronder is Pi-specifiek.
+# Target: any Debian/Ubuntu-like Linux with systemd (the part of Linux that
+# starts services): Raspberry Pi OS, Debian, Ubuntu (also on an old laptop).
+# Tested on Raspberry Pi OS (Debian). Nothing below is specific to the
+# Raspberry Pi.
 
 set -euo pipefail
 
-# Onder welk account draaien de services (en staat de repo)?
-#   1. SCHOOLBELL_USER=<naam> vóór het commando zetten wint altijd.
-#   2. Anders: de gebruiker die `sudo ./install.sh` typte (SUDO_USER).
-# Er is bewust géén fallback naar 'pi' meer: op een niet-Pi machine
-# bestaat die gebruiker niet en dan is een expliciete fout hier
-# duidelijker dan een half-geïnstalleerd systeem verderop.
+# Which account runs the services (and owns the project folder)?
+#     1. Setting SCHOOLBELL_USER=<name> before the command always wins.
+#     2. Otherwise: the user who typed sudo ./install.sh (SUDO_USER).
+# On purpose there is no fallback to 'pi' any more: on a machine that is not a
+# Raspberry Pi that user doesn't exist, and a clear error here is better than a
+# half-installed system further on.
 APP_USER="${SCHOOLBELL_USER:-${SUDO_USER:-}}"
 if [[ -z "${APP_USER}" || "${APP_USER}" == "root" ]]; then
   echo "ERROR: kan niet bepalen onder welke gebruiker de app moet draaien."
@@ -55,9 +56,9 @@ fi
 
 echo "== 1) System packages =="
 apt-get update
-# libasound2 is the runtime package pygame links against. Previously this
-# was libasound2-dev (header files); those are only needed to compile
-# something that wants to link against it, not to run.
+# libasound2t64 (called libasound2 on older systems) is the package pygame
+# needs to play sound. This used to be libasound2-dev (header files), which you
+# only need to build (compile) other software against it, not to run it.
 apt-get install -y \
   nginx \
   python3 python3-venv python3-pip \
@@ -67,11 +68,11 @@ apt-get install -y \
   libasound2t64
 
 echo "== 1b) OS timezone =="
-# The schoolbell runs on local time. The application no longer carries
-# its own timezone setting (was unused and confusing as a second source
-# of truth) — the OS timezone is authoritative. Set it explicitly here
-# so a freshly installed system (often UTC by default) doesn't ring at
-# the wrong moment. Idempotent: setting the same tz twice is a no-op.
+# The schoolbell uses the local time of the computer. The app no longer has its
+# own time zone setting (it wasn't used, and two places for the same setting
+# was confusing): the time zone of the operating system counts. We set it here
+# on purpose, so a freshly installed system (often set to UTC, world time)
+# doesn't ring at the wrong moment. Running this twice does no harm.
 TARGET_TZ="${SCHOOLBELL_TZ:-Europe/Amsterdam}"
 if command -v timedatectl >/dev/null 2>&1; then
   CURRENT_TZ="$(timedatectl show --property=Timezone --value 2>/dev/null || echo '')"
@@ -96,13 +97,12 @@ sudo -u "${APP_USER}" bash -lc "
   ${APP_DIR}/venv/bin/pip install -r ${APP_DIR}/requirements.txt
 "
 
-# Compile translation catalogs. The .po files in translations/ are
-# the human-readable source; Flask-Babel needs the binary .mo
-# version at runtime. .mo files are no longer committed (see
-# .gitignore), so this step is REQUIRED — without it the app falls
-# back to the source language for every string. Skipped silently if
-# the translations folder doesn't exist — older checkouts that
-# predate i18n keep working.
+# Compile the translations. The .po files in translations/ are the readable
+# source; Flask-Babel needs the binary .mo version when it runs. The .mo files
+# are no longer stored in git (see .gitignore), so this step is REQUIRED:
+# without it the app shows every text in Dutch, the original language. Skipped
+# quietly if the translations folder doesn't exist, so older copies without
+# translations keep working.
 if [[ -d "${APP_DIR}/translations" ]]; then
   echo "== 2b) Compile translation catalogs =="
   sudo -u "${APP_USER}" bash -lc "
@@ -115,14 +115,14 @@ mkdir -p "${CONFIG_DIR}" "${LOG_DIR}"
 mkdir -p "${APP_DIR}/data" "${APP_DIR}/static/geluiden"
 chown -R "${APP_USER}:${APP_USER}" "${APP_DIR}/data" "${APP_DIR}/static/geluiden" "${LOG_DIR}"
 
-# ${CONFIG_DIR} must be group-writable by ${APP_USER}. Reason:
-# settings_store.save() writes atomically via a tmp file that is first
-# created in this directory and then renamed over config.json. If the
-# directory is root:root 755 (Linux default) the webinterface (running
-# as ${APP_USER}) can't create a tmp file → PermissionError.
-# setgid (2775 = rwxrwsr-x) also makes new files in this directory
-# automatically inherit group=${APP_USER}, so both web and daemon keep
-# access without having to tune the umask.
+# The settings folder (CONFIG_DIR) must be writable for the group of APP_USER.
+# Reason: settings_store.save() first writes a temporary file in this folder,
+# and then renames it over config.json, so the file is never half-written. If
+# the folder belongs to root:root with mode 755 (the Linux default), the web
+# app (running as APP_USER) can't create that temporary file and gets a
+# PermissionError. setgid (2775 = rwxrwsr-x) also makes new files in this
+# folder automatically belong to the group of APP_USER, so both the web app and
+# the daemon keep access without extra settings.
 chown root:"${APP_USER}" "${CONFIG_DIR}"
 chmod 2775 "${CONFIG_DIR}"
 
@@ -172,8 +172,9 @@ DAEMON_ENV="${CONFIG_DIR}/daemon.env"
 
 if [[ ! -f "${WEB_ENV}" && ! -f "${DAEMON_ENV}" ]]; then
   ADMIN_USER="admin"
-  # Use Python for password generation instead of `tr | head`, to avoid
-  # SIGPIPE under `set -o pipefail`. Also cryptographically correct via secrets.
+  # Make the password with Python instead of tr | head, to avoid a SIGPIPE
+  # error (a pipe that is closed early) under set -o pipefail. Python's secrets
+  # module also makes it properly random and safe.
   ADMIN_PASS="$("${APP_DIR}/venv/bin/python" -c \
     'import secrets, string; print("".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(16)))')"
   ADMIN_HASH="$(printf '%s' "${ADMIN_PASS}" \
@@ -183,19 +184,20 @@ if [[ ! -f "${WEB_ENV}" && ! -f "${DAEMON_ENV}" ]]; then
 
   umask 077
   cat > "${WEB_ENV}" <<EOF
-# Generated by install.sh — do not commit.
+# Made by install.sh; do not put this file in git.
 SCHOOLBELL_WEB_USER=${ADMIN_USER}
 SCHOOLBELL_WEB_PWHASH=${ADMIN_HASH}
 SCHOOLBELL_SECRET=${SECRET}
 
-# Nginx serves over HTTPS (see step 4c + 6). The Secure flag makes the
-# browser only send the session cookie over TLS — strictly better.
-# Only set to 0 if you intentionally drop back to plain HTTP (not
-# recommended); otherwise login breaks because the cookie isn't sent.
+# Nginx serves the pages over HTTPS, the encrypted version of HTTP (see steps
+# 4c and 6). With the Secure setting, the browser only sends the login cookie
+# over an encrypted connection, which is safer. Only set it to 0 if you switch
+# back to plain HTTP on purpose (not recommended); otherwise logging in breaks,
+# because the cookie isn't sent.
 SCHOOLBELL_SECURE_COOKIES=1
 EOF
   cat > "${DAEMON_ENV}" <<EOF
-# Generated by install.sh — do not commit.
+# Made by install.sh; do not put this file in git.
 SCHOOLBELL_WEB_USER=${ADMIN_USER}
 SCHOOLBELL_WEB_PASS=${ADMIN_PASS}
 EOF
@@ -223,12 +225,13 @@ else
 fi
 
 echo "== 4c) TLS certificate (self-signed) =="
-# Zelf-ondertekend cert voor HTTPS binnen het schoolnetwerk. Voor een
-# LAN-only apparaat is dit voldoende: één browserwaarschuwing per
-# apparaat, daarna gewoon https://schoolbell.local of https://<ip>/.
+# Self-signed certificate (one we make ourselves) for HTTPS inside the school
+# network. For a device that can only be reached inside the school this is
+# enough: the browser warns once per device, and after that
+# https://schoolbell.local or https://<ip>/ simply works.
 #
-# Wie de bel via een echte DNS-naam publiek bereikbaar maakt: schakel
-# om naar Let's Encrypt (zie docs/admin-guide.md → HTTPS).
+# If you make the bell reachable from the internet with a real domain name (DNS
+# name): switch to Let's Encrypt (see docs/admin-guide.md, section HTTPS).
 CERT_DIR="${CONFIG_DIR}/certs"
 CERT_FILE="${CERT_DIR}/cert.pem"
 KEY_FILE="${CERT_DIR}/key.pem"
@@ -241,15 +244,18 @@ if [[ -f "${CERT_FILE}" && -f "${KEY_FILE}" ]]; then
   echo "Cert + key already present: ${CERT_FILE}"
 else
   echo "Generating self-signed certificate (10 years validity) ..."
-  # SAN (Subject Alternative Name) is vereist door moderne browsers —
-  # alleen een Common Name accepteren ze niet meer. We zetten erin:
-  #   - DNS:schoolbell.local   primaire hostname; .local werkt via
-  #                            mDNS/Avahi op de meeste LANs.
-  #   - DNS:localhost          handig bij SSH-tunneling voor tests.
-  #   - IP:127.0.0.1           idem.
-  # Bezoek via raw LAN-IP (bv. 192.168.1.42) geeft een extra
-  # waarschuwing omdat dat IP niet in SAN staat — onvermijdelijk
-  # zonder DHCP-reservering. Gebruik schoolbell.local waar kan.
+  # Modern browsers require a SAN (Subject Alternative Name: the names the
+  # certificate is valid for); a Common Name alone is no longer accepted. We
+  # put in:
+  # - DNS:schoolbell.local: the main name; .local works on most local networks
+  #   via mDNS/Avahi (computers announcing their own name on the network).
+  # - DNS:localhost: handy when testing through an SSH tunnel (a secure
+  #   connection from another computer).
+  # - IP:127.0.0.1: the same.
+  # Visiting via the bare network address (for example 192.168.1.42) gives an
+  # extra warning, because that address is not in the SAN. That can't be
+  # avoided without a fixed address from the network (a DHCP reservation). Use
+  # schoolbell.local where you can.
   openssl req -x509 -newkey rsa:2048 -nodes \
     -keyout "${KEY_FILE}" \
     -out "${CERT_FILE}" \
@@ -274,7 +280,8 @@ User=${APP_USER}
 WorkingDirectory=${APP_DIR}
 EnvironmentFile=${WEB_ENV}
 Environment="SCHOOLBELL_CONFIG=${CONFIG_DIR}/config.json"
-# Where this account's PipeWire listens; needed for the test button.
+# Where this account's PipeWire (the sound server) listens; needed for the test
+# button.
 Environment="XDG_RUNTIME_DIR=/run/user/${APP_UID}"
 ExecStart=${APP_DIR}/venv/bin/gunicorn \
   --workers ${GUNICORN_WORKERS} \
@@ -322,9 +329,9 @@ systemctl daemon-reload
 
 echo "== 6) Nginx config =="
 cat > /etc/nginx/sites-available/schoolbell <<'NGINX'
-# HTTP → HTTPS: bezoekers die per ongeluk "http://" typen worden
-# permanent (301) doorgestuurd. Geen proxy_pass hier — niets mag
-# unencrypted bij de Flask-app aankomen.
+# HTTP -> HTTPS: visitors who type "http://" by accident are sent on to https
+# for good (301, moved permanently). No proxy_pass here: nothing may reach the
+# Flask app without encryption.
 server {
     listen 80 default_server;
     server_name _;
@@ -332,10 +339,10 @@ server {
 }
 
 server {
-    # `http2` op de listen-regel ipv als losse directive: dat is de
-    # vorm die werkt op nginx 1.22 (Debian bookworm / Raspberry Pi OS).
-    # De losse `http2 on;` directive bestaat pas vanaf nginx 1.25.1
-    # (juni 2023) en geeft op oudere installs een unknown-directive.
+    # http2 is on the listen line and not a separate setting: that is the form
+    # that works on nginx 1.22 (Debian bookworm / Raspberry Pi OS). The
+    # separate "http2 on;" setting only exists from nginx 1.25.1 (June 2023)
+    # and gives an "unknown directive" error on older installs.
     listen 443 ssl http2 default_server;
     listen [::]:443 ssl http2 default_server;
     server_name _;
@@ -343,18 +350,18 @@ server {
     ssl_certificate     /etc/schoolbell/certs/cert.pem;
     ssl_certificate_key /etc/schoolbell/certs/key.pem;
 
-    # TLS 1.2 + 1.3 only. 1.0 en 1.1 zijn deprecated en worden door
-    # alle moderne browsers afgewezen.
+    # Only TLS 1.2 and 1.3. Versions 1.0 and 1.1 are outdated and refused by
+    # all modern browsers.
     ssl_protocols TLSv1.2 TLSv1.3;
     ssl_prefer_server_ciphers off;
 
-    # Upload size limit. Nginx default is 1 MB, which would block any
-    # bell-sized MP3 with a bare '413 Request Entity Too Large' page
-    # before Flask even sees the request — meaning the per-install
-    # Settings.max_file_size_mb cap and the friendly upload-rejected
-    # flash never get a chance to run. Match webinterface.py's
-    # MAX_CONTENT_LENGTH (100 MiB) so nginx is the outer hard cap and
-    # Flask handles everything below it with a clear error.
+    # Upload size limit. By default nginx allows only 1 MB, which would block
+    # any normal MP3 bell with a bare '413 Request Entity Too Large' page
+    # before Flask even sees the request. Then the limit from the settings
+    # (Settings.max_file_size_mb) and the friendly message would never get a
+    # chance. So we use the same limit as MAX_CONTENT_LENGTH in webinterface.py
+    # (100 MiB): nginx is the outer hard limit, and Flask handles everything
+    # below it with a clear message.
     client_max_body_size 100M;
 
     location / {
@@ -395,10 +402,10 @@ systemctl enable schoolbell-web.service schoolbell-daemon.service
 systemctl restart schoolbell-web.service schoolbell-daemon.service
 
 echo "== 9) Laptop-check =="
-# Op een (oude) laptop is de installatie identiek aan die op een Pi,
-# maar twee OS-instellingen kunnen de bel de mond snoeren.
-# We detecteren alleen en waarschuwen; aan power management van
-# andermans machine zitten we niet ongevraagd.
+# On an (old) laptop the installation is the same as on a Raspberry Pi, but two
+# settings of the operating system can silence the bell. We only detect them
+# and warn; we don't change the power settings of someone else's machine
+# without asking.
 CHASSIS="$(hostnamectl chassis 2>/dev/null || echo '')"
 if [[ "${CHASSIS}" == "laptop" || "${CHASSIS}" == "convertible" ]]; then
   echo "Dit lijkt een laptop. Twee aandachtspunten voor een bel die 24/7 doorgaat:"

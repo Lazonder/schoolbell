@@ -1,27 +1,27 @@
 <!doctype html>
-{#
-  data-theme-mode = stored user preference ("light" | "dark" | "auto").
-  data-theme      = the effectively applied theme ("light" or "dark"),
-                    which the CSS filters on (html[data-theme="dark"] ...).
-  data-huisstijl  = "standaard" or "aangepast". When "aangepast" the
-                    inline style= sets the three custom-color CSS
-                    variables, which override both :root and
-                    html[data-theme="dark"] in the cascade.
+{# Three attributes on <html>:
+   - data-theme-mode: what the user chose and saved ("light" | "dark" |
+     "auto").
+   - data-theme: the theme that is really used ("light" or "dark"); the CSS
+     looks at this one (html[data-theme="dark"] ...).
+   - data-huisstijl: "standaard" or "aangepast". With "aangepast", the style=
+     attribute sets the three own colours as CSS variables, and those win over
+     both the light and the dark colours.
 
-  For "light"/"dark" we bake it in server-side so the CSS is correct
-  on first render (prevents flash-of-wrong-theme). For "auto" we start
-  with "light" as a cautious default and correct it immediately in an
-  inline <script> in <head>, before <body> renders.
-#}
+   For "light" and "dark" the server fills this in, so the colours are right as
+   soon as the page appears (no short flash in the wrong colours). For "auto"
+   we start with "light" to be safe, and correct it right away with a small
+   <script> in <head>, before the rest of the page appears. #}
 <html lang="{{ get_locale() }}"
       data-theme-mode="{{ theme_mode|default('light') }}"
       data-theme="{{ 'dark' if theme_mode == 'dark' else 'light' }}"
       data-huisstijl="{{ huisstijl|default('standaard') }}"
       {%- if huisstijl == 'aangepast' %}
-      {# Inline CSS custom-property overrides — highest specificity short
-         of !important. Setting --sb-color-bg also colors table headers
-         (which use that variable) and the :root tokens; --sb-color-surface
-         + --sb-color-row-alt give cards and table rows the same fill. #}
+      {# CSS variables set directly on <html>: these win over the colours in
+         school.css (only !important would beat them). --sb-color-bg also
+         colours the table headers (they use that variable) and the general
+         colours; --sb-color-surface + --sb-color-row-alt give cards and table
+         rows the same colour. #}
       style="--sb-color-bg: {{ theme_custom_bg }};
              --sb-color-surface: {{ theme_custom_table }};
              --sb-color-row-alt: {{ theme_custom_table }};
@@ -32,19 +32,22 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}{{ _('Schoolbel') }}{% endblock %} · IVKO</title>
 
-  <!-- CSRF token available to JS -->
+  <!--
+    CSRF token for the JavaScript (CSRF: protection against other websites
+    sending forms in your name)
+  -->
   <meta name="csrf-token" content="{{ csrf_token }}">
 
-  <!-- Brand styles -->
+  <!-- Icon and style sheet (with the school colours) -->
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/school.css') }}">
 
   <script>
-  // Auto-mode: apply system preference immediately, before first paint.
-  // Deliberately in <head> and synchronous (no async/defer), so there
-  // is no flicker between light → dark. For fixed "light"/"dark" modes
-  // data-theme is already set correctly on <html> (server-side), so
-  // this script does nothing.
+  // Automatic theme: use the light/dark setting of the computer right away,
+  // before anything is drawn. On purpose in <head> and not delayed (no
+  // async/defer), so the page doesn't flicker from light to dark. For the
+  // fixed "light" and "dark" choices the server already set data-theme on
+  // <html>, so then this script does nothing.
   (() => {
     const root = document.documentElement;
     if (root.getAttribute('data-theme-mode') === 'auto') {
@@ -59,13 +62,12 @@
   <header class="sb-header">
     <div class="sb-container sb-header__inner">
 
-      <!-- Branding -->
-      {# Linking the logo to the bare site ('/') lets each user land
-         on their own first accessible tab (handled by the redirect
-         in monitoring.py). Previously this pointed straight to
-         /roosters, which 403'd for users without the "roosters"
-         tab — they'd click the logo expecting "home" and bounce
-         into an error page. #}
+      <!-- Logo and name -->
+      {# The logo links to the main address ('/'), so every user lands on their
+         own first tab (monitoring.py takes care of that). This used to point
+         straight to /roosters, which gave error 403 for users without the
+         "roosters" tab: they clicked the logo expecting the start page and got
+         an error page. #}
       <a class="sb-brand" href="{{ url_for('monitoring.home') }}">
         <img src="{{ url_for('static', filename='img/logo.svg') }}"
              alt="IVKO"
@@ -73,12 +75,12 @@
         <span class="sb-brand__name">{{ _('IVKO Schoolbel') }}</span>
       </a>
 
-      <!-- Navigation -->
-      {# Each link is wrapped in {% if mag_tab(...) %} so a restricted
-         user (e.g. a "geluiden"-only account) only sees the tabs they
-         can actually click. mag_tab() comes from a context processor
-         in webinterface.py and reads session["tabs"]; admins (whose
-         tabs list is ["*"]) get True for every tab. #}
+      <!-- Menu -->
+      {# Each link is inside {% if mag_tab(...) %}, so a user with limited
+         rights (for example only "geluiden") only sees the tabs they can
+         really open. mag_tab() comes from webinterface.py (where it is added
+         to every template) and reads session["tabs"]; admins (their tabs list
+         is ["*"]) get True for every tab. #}
       <nav class="sb-nav">
         {% if mag_tab('agenda') %}
         <a class="sb-nav__link {{ 'active' if tab=='agenda' else '' }}"       href="{{ url_for('agenda.agenda') }}">{{ _('Agenda') }}</a>
@@ -98,15 +100,18 @@
         {% if mag_tab('settings') %}
         <a class="sb-nav__link {{ 'active' if tab=='settings' else '' }}"     href="{{ url_for('settings.settings_page') }}">{{ _('Voorkeuren') }}</a>
         {% endif %}
-        {# Gebruikers tab is admin-only. The route itself enforces
-           admin_page_required, so this nav-link visibility is purely
-           cosmetic. Only show it for admins (session.rol == 'admin'). #}
+        {# The Gebruikers tab is for admins only. The page itself is protected
+           with admin_page_required, so hiding the link is only for looks. Only
+           show it to admins (session.rol == 'admin'). #}
         {% if session.get('rol') == 'admin' %}
         <a class="sb-nav__link {{ 'active' if tab=='gebruikers' else '' }}"   href="{{ url_for('gebruikers.lijst') }}">{{ _('Gebruikers') }}</a>
         {% endif %}
       </nav>
 
-      <!-- Daemon heartbeat indicator -->
+      <!--
+        Dot that shows whether the daemon (the program that rings the bells) is
+        alive
+      -->
       {% if daemon_heartbeat %}
         {% set _hb_class = 'ok' if daemon_heartbeat.alive else 'down' %}
         {% set _hb_age = daemon_heartbeat.age_seconds %}
@@ -124,11 +129,10 @@
         </span>
       {% endif %}
 
-      <!-- Logged-in user indicator + logout -->
-      {# Multi-user UX: show who's currently signed in so an admin
-         managing several accounts doesn't lose track. The indicator
-         only renders when there's a session — on /login we'd have
-         nothing useful to display. #}
+      <!-- Who is logged in + logout button -->
+      {# With several users: show who is logged in, so an admin who manages
+         several accounts doesn't lose track. Only shown when someone is logged
+         in; on /login there would be nothing to show. #}
       {% if session.get('user') %}
         <span class="sb-current-user" title="{{ _('Rol: %(r)s', r=session.get('rol','')) }}">
           {{ session.get('user') }}
@@ -145,7 +149,7 @@
   <!-- MAIN -->
   <main class="sb-container sb-main">
 
-    <!-- Flash messages -->
+    <!-- Short messages at the top of the page (flash messages) -->
     {% with messages = get_flashed_messages(with_categories=false) %}
       {% if messages %}
         <div class="sb-alerts">
@@ -172,11 +176,11 @@
   </footer>
 
   <!--
-    Confirm-modal: één gedeelde dialoog voor alle data-confirm forms.
-    Hidden by default. The script below toggles `hidden` and fills in
-    .sb-modal__msg / button label from data-* attributes on the form
-    that was just submitted. Falls back to a plain confirm() if JS is
-    disabled, so destructive actions still get gated.
+    Confirm dialog: one shared dialog for all forms with data-confirm. Hidden
+    at first. The script below shows it, and fills in .sb-modal__msg and the
+    button text from the data-* attributes of the form that was just sent.
+    Without JavaScript there is no question at all: the form is sent right
+    away.
   -->
   <div id="sb-confirm-modal"
        class="sb-modal"
@@ -201,18 +205,18 @@
 
   <script>
   /*
-   * Confirm-modal wiring.
+   * Confirm dialog.
    *
-   * Any <form data-confirm="..."> shows the styled modal instead of the
-   * native browser confirm(). Optional data-confirm-button overrides the
-   * default "Bevestigen" label (e.g. "Verwijderen", "Afspelen") so the
-   * button text matches the action.
+   * Any <form data-confirm="..."> shows our styled dialog instead of the
+   * browser's plain confirm() question. data-confirm-button (optional)
+   * replaces the standard button text "Bevestigen" (for example with
+   * "Verwijderen" or "Afspelen"), so the button says what will happen.
    *
-   * The interception uses a capturing 'submit' listener so it runs
-   * before any other handler. After the user confirms, the form sets a
-   * sentinel attribute and re-submits, which lets the second pass
-   * through unimpeded — so any framework-level submit handlers still
-   * fire normally.
+   * We catch the 'submit' event (the moment the form is sent) in the "capture"
+   * phase, so our code runs before any other code. After the user confirms,
+   * the form gets a marker and is sent again; the second time we let it
+   * through without the dialog, so other code that listens to 'submit' still
+   * works normally.
    */
   (() => {
     const modal = document.getElementById('sb-confirm-modal');
@@ -230,8 +234,8 @@
       msg.textContent = form.dataset.confirm || modal.querySelector('.sb-modal__panel').dataset.defaultConfirmMsg || 'Weet je het zeker?';
       okBtn.textContent = form.dataset.confirmButton || defaultOkLabel;
       modal.hidden = false;
-      // Focus the confirm button so Enter triggers it; Tab stays inside
-      // since there are only two focusable buttons.
+      // Put the focus on the confirm button, so Enter presses it. Tab stays
+      // inside the dialog, because it only has two buttons.
       okBtn.focus();
       document.addEventListener('keydown', onKey);
     }
@@ -260,7 +264,7 @@
       const f = pendingForm;
       close();
       if (!f) return;
-      // Sentinel so the next submit pass-through bypasses the modal.
+      // Marker, so the next submit is let through without the dialog.
       f.dataset.confirmConfirmed = '1';
       f.submit();
     });
@@ -279,7 +283,7 @@
   })();
   </script>
 
-  <!-- CSRF auto-inject for POST forms -->
+  <!-- Add the CSRF token to every POST form automatically -->
   <script>
   (() => {
     const token = document.querySelector('meta[name="csrf-token"]')?.content;
@@ -299,8 +303,10 @@
   })();
   </script>
 
-  <!-- Auto-mode: keep listening for system changes. Relevant if the
-       user switches their OS theme while the page is open. -->
+  <!--
+    Automatic theme: keep listening for changes, in case the user switches the
+    light/dark setting of their computer while the page is open.
+  -->
   <script>
   (() => {
     const root = document.documentElement;

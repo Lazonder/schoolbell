@@ -1,12 +1,12 @@
-{# Public, unauthed page. Designed for a TV / fullscreen tab in the staff
-   room: just the next bell + a countdown, big enough to read across the
-   room. Deliberately does NOT extend base.html — no nav, no admin
-   controls leak onto a shared screen.
+{# Public page, no login needed. Made for a TV or a full-screen browser tab in
+   the staff room: only the next bell and a countdown, big enough to read from
+   across the room. On purpose it does NOT use base.html: no menu and no admin
+   buttons on a shared screen. The page is simple HTML; the CSS is inside the
+   page, so it still works if school.css can't be loaded.
 
-   The page is minimal HTML; CSS is inline so the page works even if
-   school.css fails to load. Auto-updates: pure JS counts down each
-   second so there's no flicker, and a fetch() against /api/now every
-   minute brings in any planning changes the admin made. #}
+   Updating: JavaScript counts down every second (no flicker), and once a
+   minute fetch() asks /api/now for new data, so changes in the planning show
+   up. #}
 <!doctype html>
 <html lang="{{ get_locale() }}">
 <head>
@@ -15,9 +15,9 @@
   <title>{{ _('Schoolbel · Volgende bel') }}</title>
   <link rel="icon" href="{{ url_for('static', filename='favicon.svg') }}">
   <style>
-    /* Use the same color tokens as the rest of the app where it
-       makes sense, but keep a darker palette suited to a screen
-       seen from across a room. */
+    /* Use the same colour variables as the rest of the app where that makes
+       sense, but keep darker colours that suit a screen seen from across the
+       room. */
     html, body {
       margin: 0; padding: 0; height: 100%;
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
@@ -43,15 +43,15 @@
       margin: 0 0 6vh;
     }
     .countdown {
-      font-feature-settings: "tnum" 1;   /* tabular figures so digits don't jump */
+      font-feature-settings: "tnum" 1;   /* digits of equal width (tabular figures), so they don't jump */
       font-variant-numeric: tabular-nums;
       font-weight: 800;
       font-size: clamp(80px, 22vw, 360px);
       line-height: 1;
       letter-spacing: -.02em;
     }
-    .countdown.imminent { color: #ff6b3d; }    /* < 60s — orange */
-    .countdown.now      { color: #2ecc71; }    /* == 0  — green flash for the bell */
+    .countdown.imminent { color: #ff6b3d; }    /* less than 60 seconds: orange */
+    .countdown.now      { color: #2ecc71; }    /* exactly 0: green flash for the bell */
     .clock {
       margin-top: 6vh;
       color: #a0a4b0;
@@ -62,9 +62,9 @@
       font-size: clamp(28px, 5vw, 70px);
       color: #a0a4b0;
     }
-    /* Tiny diagnostic: when the last fetch failed, fade in a small
-       red dot in the corner so a passer-by notices the screen is
-       stale even though the digits keep ticking. */
+    /* Small warning: when the last fetch failed, a small red dot fades in, in
+       the corner, so someone walking past notices that the data may be old,
+       even though the numbers keep counting. */
     .stale-dot {
       position: fixed; top: 16px; right: 16px;
       width: 12px; height: 12px; border-radius: 50%;
@@ -76,16 +76,17 @@
 </head>
 <body>
   <main id="root">
-    <!-- All content rendered by JS below; an empty shell keeps
-         first-paint instant and avoids server-side flashing of a
-         stale countdown that's already 30s old by the time it
-         reaches the screen. -->
+    <!--
+      All content is filled in by the JavaScript below. An empty page appears
+      instantly, and the server doesn't show a countdown that is already 30
+      seconds old by the time it reaches the screen.
+    -->
   </main>
   <div id="stale" class="stale-dot" title="{{ _('Laatste data-fetch faalde') }}"></div>
 
-  {# Translatable strings consumed by the JS render() function below.
-     Pre-rendered into data-* attributes here so the JS picks the
-     right language without itself having to call gettext. #}
+  {# Translatable texts for the JavaScript function render() below. The server
+     puts them in data-* attributes, so the JavaScript shows the right language
+     without having to translate anything itself. #}
   <div id="i18n"
        data-label-next-bell="{{ _('Volgende bel') }}"
        data-label-no-more-today="{{ _('Geen bel meer vandaag.') }}"
@@ -94,11 +95,11 @@
        hidden></div>
 
   <script>
-    // State updated by /api/now and the per-second tick.
+    // State, updated by /api/now and by the tick every second.
     let bell = null;       // {naam, tijd, seconds_until, ...} or null
     let lastFetchOk = true;
-    let fetchedAt = null;  // local Date when bell was loaded; used to
-                           // age seconds_until between fetches.
+    let fetchedAt = null;  // time on this computer when bell was loaded;
+                           // used to count seconds_until down between fetches.
 
     const root = document.getElementById("root");
     const stale = document.getElementById("stale");
@@ -138,9 +139,9 @@
         document.getElementById("clock").textContent = fmtClock(new Date());
         return;
       }
-      // Compute seconds_until based on local elapsed time since the
-      // last fetch. Without this the countdown would freeze between
-      // fetches.
+      // Work out seconds_until from the time that passed on this computer
+      // since the last fetch. Without this the countdown would stand still
+      // between fetches.
       const elapsedMs = fetchedAt ? (Date.now() - fetchedAt.getTime()) : 0;
       const secs = Math.max(0, bell.seconds_until - Math.floor(elapsedMs / 1000));
 
@@ -154,10 +155,11 @@
         `${fmtClock(new Date())} · ${T.at} ${bell.tijd}`;
     }
 
-    // Belt-and-braces — bell.naam is admin-controlled so XSS isn't
-    // a realistic threat, but rendering via innerHTML without escape
-    // is sloppy. NAME_RE on the server already restricts to safe chars,
-    // but defense in depth is cheap.
+    // Extra safety: bell.naam is set by an admin, so an attack by hiding code
+    // in it (XSS: cross-site scripting) is not a real danger. Still, putting
+    // text into innerHTML without escaping it (making special characters like
+    // < harmless) is sloppy. NAME_RE on the server already only allows safe
+    // characters, but a second safety layer costs little.
     function escapeHtml(s) {
       return String(s).replace(/[&<>"']/g, c => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;",
@@ -177,21 +179,21 @@
       } catch (e) {
         console.warn("fetch /api/now failed:", e);
         lastFetchOk = false;
-        // Show the stale dot only if the failure persists past a
-        // single hiccup — if the next fetch succeeds we hide it again.
+        // Only show the warning dot if the problem lasts longer than one
+        // failed try; if the next fetch works, we hide it again.
         stale.classList.add("show");
       }
       render();
     }
 
-    // Per-second tick: re-render so the countdown decrements smoothly.
-    // Don't refetch from the server every second — that would beat up
-    // the Pi for no reason. The JS countdown is good for a minute.
+    // Tick every second: draw again, so the countdown goes down smoothly.
+    // Don't ask the server every second: that would load the small computer
+    // for no reason. The JavaScript countdown stays correct for a minute.
     setInterval(render, 1000);
 
-    // Pull fresh data once a minute. Aligning to the wall clock
-    // (next round minute) means the new "next bell" lands shortly
-    // after a bell rings, instead of being up to 60s stale.
+    // Fetch new data once a minute. Lining this up with the clock (the next
+    // whole minute) means the new "next bell" arrives shortly after a bell
+    // rings, instead of up to 60 seconds late.
     function scheduleAlignedRefresh() {
       const now = new Date();
       const msToNextMinute = (60 - now.getSeconds()) * 1000 - now.getMilliseconds();
@@ -201,7 +203,7 @@
       }, msToNextMinute);
     }
 
-    // Kick everything off.
+    // Start everything.
     fetchNow();
     scheduleAlignedRefresh();
   </script>

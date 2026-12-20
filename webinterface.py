@@ -197,10 +197,10 @@ app.permanent_session_lifetime = timedelta(minutes=30)  # 30 minutes
 
 # SESSION_COOKIE_SECURE=True means the browser only sends the login cookie back
 # over HTTPS: the encrypted version of HTTP (HyperText Transfer Protocol, the
-# language browsers and web servers speak). With plain HTTP (the standard
-# install.sh setup: nginx on port 80) it must be False, or logging in won't
-# work. The default in the code is True (the safe choice); install.sh sets it
-# to 0 in web.env.
+# language browsers and web servers speak). The standard install.sh setup uses
+# HTTPS (nginx with its own certificate) and sets SCHOOLBELL_SECURE_COOKIES=1
+# in web.env. Only with plain HTTP must it be False (0), or logging in won't
+# work. The default in the code is True: the safe choice.
 app.config.update(
     SESSION_COOKIE_SECURE=_env_bool("SCHOOLBELL_SECURE_COOKIES", default=True),
     SESSION_COOKIE_SAMESITE="Lax",

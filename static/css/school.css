@@ -1,4 +1,4 @@
-/* 1) Design tokens */
+/* 1) Design variables: the colours, fonts and sizes used everywhere */
 :root{
   --sb-font-sans: system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Noto Sans", "Liberation Sans", sans-serif;
   --sb-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
@@ -11,29 +11,29 @@
 
   --sb-color-primary: #5b62ff;     /* Primary (school color) */
   --sb-color-primary-600: #444bdb;
-  --sb-color-accent: #ff6b3d;      /* Accent / CTA */
+  --sb-color-accent: #ff6b3d;      /* Accent colour (for buttons that ask you to act) */
   --sb-color-border: #e4e6eb;
   --sb-color-success: #1c9c6b;
   --sb-color-warning: #e6a700;
   --sb-color-danger:  #db3a34;
 
-  /* Derived colors for table rows. Defined as variables so dark mode
-     can override them in one go — previously there was a hardcoded
-     #fff/#fafbfc/#f0f4ff in several places, causing the dark-mode
-     overrides to drift out of sync with the rest. */
-  --sb-color-row-alt: #fafbfc;     /* Zebra for odd rows */
-  --sb-color-row-hover: #f0f4ff;   /* Hover cue */
+  /* Colours for the table rows. They are variables, so the dark theme can
+     change them all in one place. They used to be fixed values
+     (#fff/#fafbfc/#f0f4ff) in several places, and then the dark theme didn't
+     always match the rest. */
+  --sb-color-row-alt: #fafbfc;     /* Stripes: every other row */
+  --sb-color-row-hover: #f0f4ff;   /* Row under the mouse */
 
   --sb-radius: 14px;
   --sb-shadow: 0 6px 20px rgba(0,0,0,.06);
   --sb-container: 1080px;
   --sb-gap: 16px;
 
-  /* Let the browser draw native controls (scrollbars, <option> dropdown,
-     date picker, focus rings) automatically in the light variant. In
-     the dark-mode block below this is flipped to 'dark'. Without it
-     the UA uses default text colors (black) inside selects and inputs,
-     which is unreadable on a dark background. */
+  /* Let the browser draw its own controls (scroll bars, the list of a
+     dropdown, the date picker, focus outlines) in the light style. In the dark
+     theme further down this is switched to 'dark'. Without it, the browser
+     uses its standard text colour (black) inside dropdowns and fields, which
+     can't be read on a dark background. */
   color-scheme: light;
 }
 
@@ -71,10 +71,11 @@ body{
 }
 .sb-nav__link:hover{ background: rgba(255,255,255,.12); }
 
-/* Daemon heartbeat indicator in the header. Pill-shaped chip with a
-   colored dot — green = recent poll, red = no poll within ~3× the
-   poll interval. The whole element gets a tooltip via title= showing
-   the exact last-poll timestamp; here we only style the visuals. */
+/* Dot in the header that shows whether the daemon (the program that rings the
+   bells) is alive. A rounded label with a coloured dot: green = checked
+   recently, red = no check for about 3x the check interval. The title=
+   attribute shows the exact time of the last check when you hover over it;
+   here we only set the looks. */
 .sb-daemon-status {
   display: inline-flex;
   align-items: center;
@@ -102,9 +103,8 @@ body{
   box-shadow: 0 0 6px rgba(255, 90, 74, .8);
 }
 .sb-daemon-status--down {
-  /* Mild attention-getter — same chip shape as the OK state, just
-     slightly stronger fill so it doesn't blend in when something's
-     wrong. */
+  /* A mild warning: the same shape as the OK state, just a slightly stronger
+     colour, so it stands out when something is wrong. */
   background: rgba(255, 90, 74, 0.18);
 }
 
@@ -140,7 +140,7 @@ body{
   background: var(--sb-color-primary-600);
 }
 
-/* Icon-only buttons (e.g. ✕) */
+/* Buttons with only an icon (for example ✕) */
 .sb-btn--icon {
   padding-inline: 8px;
 }
@@ -250,7 +250,7 @@ body{
   margin: 0 0 8px 0;
 }
 
-/* Monospace code accent */
+/* Monospace font (every letter equally wide) for codes and times */
 .sb-code-mono {
   font-family: var(--sb-font-mono);
   font-size: 0.95em;
@@ -601,7 +601,8 @@ form.inline {
   font-family: var(--sb-font-mono);
 }
 
-/* Optional: keep JSON from getting too big in UI actions */
+/* Code text in tables (like long JSON in the Logboek): a bit smaller, and
+   allowed to break at any letter, so it doesn't make the table too wide. */
 .sb-table code.sb-code-mono {
   font-size: 0.85em;
   word-break: break-all;
@@ -656,10 +657,10 @@ form.inline {
   min-height: 1.2em;
 }
 
-/* Range slider in the settings form. We don't try to fully restyle
-   the native slider (cross-browser pain for little gain) — just give
-   it a sensible width and a bit of vertical breathing room so it
-   lines up with the other inputs. */
+/* Slider in the settings form. We don't try to completely restyle the
+   browser's own slider (lots of work to get it the same in every browser, for
+   little gain). We just give it a sensible width and a bit of space above and
+   below, so it lines up with the other fields. */
 .sb-range {
   width: 100%;
   accent-color: var(--sb-color-primary);
@@ -667,19 +668,20 @@ form.inline {
   cursor: pointer;
 }
 
-/* The numeric value next to the slider's label. Using <output> for
-   semantics; this just keeps the number from jumping around as
-   digits change width (tabular-nums) and pads it visually. */
+/* The number next to the slider's label. We use the <output> element because
+   it is meant for a calculated value; this rule only stops the number from
+   jumping when the digits change (tabular-nums: all digits equally wide) and
+   gives it a bit of room. */
 .sb-field output {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   color: var(--sb-color-primary);
 }
 
-/* Lay out two related inline forms side by side (e.g. the agenda's
-   Vakanties card has 'Importeren' and 'Verversen van rijksoverheid'
-   buttons that belong together but each have their own <form> for
-   CSRF reasons). flex-wrap so they stack cleanly on narrow screens. */
+/* Two related forms side by side (for example on the agenda's Vakanties card:
+   'Importeren' and 'Verversen van rijksoverheid' belong together, but each
+   needs its own <form> with its own CSRF token). flex-wrap puts them below
+   each other on narrow screens. */
 .sb-form-row {
   display: flex;
   flex-wrap: wrap;
@@ -690,11 +692,11 @@ form.inline {
 /* =========================================
    DARK MODE
 
-   Thanks to the CSS variables above, most of the UI flips automatically
-   once these values are overridden: .sb-card, .sb-footer, .sb-input,
-   .sb-alert, the table rows and their hover cue — all via var(). Only
-   real style-shifting overrides (header-gradient → flat, logo-invert)
-   live below.
+   Because the colours above are CSS variables, most of the page changes by
+   itself once these values are replaced: .sb-card, .sb-footer, .sb-input,
+   .sb-alert, the table rows and the row under the mouse, all via var(). Below
+   are only the rules that really change the look (the colour gradient in the
+   header becomes one flat colour, the logo is inverted).
    ========================================= */
 
 html[data-theme="dark"] {
@@ -705,39 +707,40 @@ html[data-theme="dark"] {
   --sb-color-border: #262a36;
   --sb-color-primary: #7a81ff;
   --sb-color-primary-600: #6167e6;
-  --sb-color-row-alt: #1a1f2e;      /* slightly lighter than surface for zebra */
-  --sb-color-row-hover: #262a3e;    /* subtly lighter as a hover cue */
+  --sb-color-row-alt: #1a1f2e;      /* stripes: a bit lighter than the card colour */
+  --sb-color-row-hover: #262a3e;    /* row under the mouse: a bit lighter still */
   --sb-shadow: 0 6px 20px rgba(0, 0, 0, .4);
 
-  /* Flip the UA-native controls along too: <option> dropdowns,
-     scrollbars, native date/time pickers, focus rings. Without this
-     the browser default stays light, and items in an opened <select>
-     are black-on-white while the rest of the UI is dark. */
+  /* Switch the browser's own controls to dark too: the list of a dropdown,
+     scroll bars, date and time pickers, focus outlines. Without this they stay
+     light, and an opened dropdown shows black text on white while the rest of
+     the page is dark. */
   color-scheme: dark;
 }
 
-/* Header uses a gradient of the primary colors in light mode. In dark
-   mode we want a calm, flat panel. */
+/* In the light theme the header has a colour gradient (one colour flowing into
+   another). In the dark theme we want a calm, flat bar. */
 html[data-theme="dark"] .sb-header {
   background: var(--sb-color-surface);
 }
 
-/* Logo is designed for light backgrounds — invert it for dark mode. */
+/* The logo is made for light backgrounds: invert its colours in the dark
+   theme. */
 html[data-theme="dark"] .sb-brand__logo {
   filter: invert(1) hue-rotate(180deg);
 }
 
 /* =========================================
-   HUISSTIJL — aangepast
+   HUISSTIJL - aangepast
 
-   When the user picks "Aangepast" in Voorkeuren, base.html sets
-   data-huisstijl="aangepast" on <html> plus inline CSS variables for
-   bg / surface / nav. The bg + surface overrides flow through the
-   normal cascade because everything else already references them via
-   var(). The header is special: in light mode it's a gradient of the
-   primary color, which would ignore --sb-color-huisstijl-nav. So we
-   override .sb-header here with a flat solid using the custom nav
-   color, similar to dark mode.
+   When the user picks "Aangepast" in Voorkeuren, base.html puts
+   data-huisstijl="aangepast" on <html>, plus CSS variables for the background,
+   the cards and the menu bar. The background and card colours work everywhere
+   by themselves, because all other rules already use them via var(). The
+   header is different: in the light theme it has a colour gradient of the main
+   colour, which would ignore --sb-color-huisstijl-nav. So here we give
+   .sb-header one flat colour, the chosen menu colour, just like in the dark
+   theme.
    ========================================= */
 html[data-huisstijl="aangepast"] .sb-header {
   background: var(--sb-color-huisstijl-nav, var(--sb-color-primary));
@@ -765,20 +768,22 @@ html[data-huisstijl="aangepast"] .sb-header {
 }
 
 @media (max-width: 700px) {
-  /* The horizontal-scroll wrapper isn't needed once we go vertical;
-     letting it scroll would add a phantom scrollbar at the bottom. */
+  /* The wrapper that lets the table scroll sideways isn't needed once the
+     cards are below each other; letting it scroll would show an empty scroll
+     bar at the bottom. */
   .agenda-scroll {
     overflow-x: visible;
   }
 
-  /* Strip table chrome — the row itself becomes the card. */
+  /* Remove the table look (borders, background): the row itself becomes the
+     card. */
   .agenda-table {
     border: 0;
     box-shadow: none;
     background: transparent;
   }
   .agenda-table thead {
-    /* Column headers are baked into each cell as agenda-day-label. */
+    /* The column headers are shown in each cell instead, as agenda-day-label. */
     display: none;
   }
   .agenda-table,
@@ -788,7 +793,7 @@ html[data-huisstijl="aangepast"] .sb-header {
     display: block;
   }
 
-  /* Each row is a stand-alone card. */
+  /* Each row is a card of its own. */
   .agenda-table tr {
     background: var(--sb-color-bg);
     border: 1px solid var(--sb-color-border);
@@ -801,16 +806,15 @@ html[data-huisstijl="aangepast"] .sb-header {
     margin-bottom: 0;
   }
 
-  /* Faint inactive look for a 'Bel uit'-week so the card
-     visually communicates 'this week is off' without needing
-     to read each disabled select. */
+  /* A faded look for a 'Bel uit' week, so the card shows 'this week is off'
+     without having to read each disabled dropdown. */
   .agenda-table tr.week-off {
     opacity: 0.75;
     border-style: dashed;
   }
 
-  /* Card header: weeknumber + date range, separated from
-     the day rows by a hairline. */
+  /* Top of the card: week number + dates, separated from the day rows by a
+     thin line. */
   .agenda-table td.weeknum {
     font-weight: 700;
     font-size: 1.05rem;
@@ -825,8 +829,8 @@ html[data-huisstijl="aangepast"] .sb-header {
     margin-top: 2px;
   }
 
-  /* Each day row: label on the left (fixed width), select takes
-     the remaining width. */
+  /* Each day row: the day name on the left (fixed width), the dropdown takes
+     the rest of the width. */
   .agenda-table td.cell {
     display: flex;
     align-items: center;
@@ -844,9 +848,9 @@ html[data-huisstijl="aangepast"] .sb-header {
     width: 100%;
   }
 
-  /* 'Bel uit' lives at the bottom of the card with a thin separator,
-     so the user sees 'these are the day choices, and this is the
-     toggle that overrides them'. */
+  /* 'Bel uit' sits at the bottom of the card with a thin line above it, so the
+     user sees: 'these are the choices per day, and this switch overrules
+     them'. */
   .agenda-table td.bel-uit-cell {
     border-top: 1px solid var(--sb-color-border);
     padding: 0.6rem 0 0 0;
@@ -865,8 +869,8 @@ html[data-huisstijl="aangepast"] .sb-header {
    confirm() question box)
    ========================================= */
 
-/* The wrapper covers the whole viewport. Hidden by default; the JS
-   flips the [hidden] attribute on/off. */
+/* The wrapper covers the whole visible part of the window. Hidden at first;
+   the JavaScript switches the [hidden] attribute on and off. */
 .sb-modal[hidden] { display: none; }
 .sb-modal {
   position: fixed;
@@ -878,8 +882,8 @@ html[data-huisstijl="aangepast"] .sb-header {
   padding: 1rem;
 }
 
-/* Dim/blur the page behind the panel; clicking it cancels (handled
-   by JS via [data-modal-cancel]). */
+/* Darken and blur the page behind the dialog; clicking it closes the dialog
+   (done by the JavaScript via [data-modal-cancel]). */
 .sb-modal__backdrop {
   position: absolute;
   inset: 0;
@@ -887,8 +891,8 @@ html[data-huisstijl="aangepast"] .sb-header {
   cursor: pointer;
 }
 
-/* The dialog itself. Uses the same surface tokens as cards so it
-   theme-flips automatically. */
+/* The dialog itself. It uses the same colour variables as the cards, so it
+   follows the light or dark theme by itself. */
 .sb-modal__panel {
   position: relative;
   background: var(--sb-color-surface);
@@ -913,9 +917,9 @@ html[data-huisstijl="aangepast"] .sb-header {
   justify-content: flex-end;
 }
 
-/* On narrow screens, stack the buttons full-width so they're easier
-   to tap. Confirm at the top (visually lower in column-reverse) so
-   Cancel is at the natural thumb position. */
+/* On narrow screens, put the buttons below each other at full width, so
+   they're easier to tap. Confirm on top (column-reverse turns the order
+   around), so Cancel is where your thumb naturally is. */
 @media (max-width: 480px) {
   .sb-modal__actions {
     flex-direction: column-reverse;

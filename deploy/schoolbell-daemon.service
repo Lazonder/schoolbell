@@ -1,6 +1,5 @@
-# VOORBEELD — install.sh genereert de echte unit met jouw paden.
-# Handmatig gebruiken? Vervang <gebruiker> en /pad/naar/schoolbell.
-# Zie deploy/README.md.
+# EXAMPLE: install.sh makes the real service file, with your paths. Using it by
+# hand? Replace <gebruiker> and /pad/naar/schoolbell. See deploy/README.md.
 [Unit]
 Description=Schoolbell Daemon
 After=network.target schoolbell-web.service
@@ -15,23 +14,24 @@ EnvironmentFile=/etc/schoolbell/daemon.env
 
 Environment="SCHOOLBELL_CONFIG=/etc/schoolbell/config.json"
 Environment="API_BASE=http://127.0.0.1:5000"
-# Waar de PipeWire van <gebruiker> luistert (uid: `id -u <gebruiker>`).
+# Where the PipeWire (sound server) of <gebruiker> listens (uid: id -u
+# <gebruiker>).
 Environment="XDG_RUNTIME_DIR=/run/user/<uid>"
-# SCHOOLBELL_WEB_USER en SCHOOLBELL_WEB_PASS komen uit daemon.env
+# SCHOOLBELL_WEB_USER and SCHOOLBELL_WEB_PASS come from daemon.env
 
 ExecStart=/pad/naar/schoolbell/venv/bin/python -u /pad/naar/schoolbell/schoolbelldaemon.py
 
-# `systemctl reload schoolbell-daemon` stuurt SIGHUP: de daemon
-# herlaadt dan config.json zonder herstart (en zonder een lopende
-# bel te onderbreken). Sinds de mtime-watch pikt hij wijzigingen
-# via de webinterface al vanzelf op; dit is de expliciete knop voor
-# handmatige edits aan /etc/schoolbell/config.json.
+# systemctl reload schoolbell-daemon sends SIGHUP: the daemon then reloads
+# config.json without restarting (and without stopping a bell that is playing).
+# Because it watches the file's time stamp (mtime), it already picks up changes
+# from the web app by itself; this is the button for changes you make by hand
+# to /etc/schoolbell/config.json.
 ExecReload=/bin/kill -HUP $MAINPID
 
 Restart=always
 RestartSec=2
 
-# Netjes stoppen
+# Stop cleanly
 TimeoutStopSec=15
 KillSignal=SIGTERM
 KillMode=mixed

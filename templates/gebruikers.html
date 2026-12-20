@@ -43,9 +43,8 @@
             {% endif %}
           </td>
           <td>
-            {# Edit role/tabs — collapsed by default so the table
-               stays tidy. The same input names match what
-               /gebruikers/<u>/wijzig parses. #}
+            {# Change role/tabs. Folded shut at first, so the table stays tidy.
+               The field names are the ones /gebruikers/<u>/wijzig reads. #}
             <details>
               <summary>{{ _('Bewerken') }}</summary>
               <form method="post"
@@ -85,9 +84,8 @@
               </form>
             </details>
 
-            {# Password reset — separate route + form so the
-               edit-form above doesn't ship a password input on
-               every render. #}
+            {# New password: a separate page and form, so the form above
+               doesn't need a password field. #}
             <details>
               <summary>{{ _('Wachtwoord') }}</summary>
               <form method="post"
@@ -103,10 +101,10 @@
               </form>
             </details>
 
-            {# Delete — hidden for the row representing yourself,
-               so an admin can't accidentally lock themselves out.
-               (The user store ALSO refuses to delete the last
-               admin, but hiding the button avoids the foot-gun. #}
+            {# Delete: hidden in your own row, so an admin can't lock
+               themselves out by accident. (The user list ALSO refuses to
+               delete the last admin, but hiding the button avoids the mistake
+               altogether.) #}
             {% if username != session.get('user') %}
               <form method="post"
                     action="{{ url_for('gebruikers.verwijder', username=username) }}"
@@ -126,7 +124,7 @@
   </table>
 </div>
 
-{# ----- New user form ----- #}
+{# ----- Form for a new user ----- #}
 <div class="sb-card">
   <h2 class="sb-card__title">{{ _('Nieuwe gebruiker') }}</h2>
 

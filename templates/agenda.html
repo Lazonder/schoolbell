@@ -90,12 +90,10 @@
       </div>
     </header>
 
-    {#
-      The same <table> renders on every viewport. Below 700px CSS
-      converts it into stacked week-cards (see school.css). The day
-      label (Ma/Di/...) is then exposed inside each cell so the
-      stacked layout still tells you which day a select belongs to.
-    #}
+    {# The same <table> is used on every screen size. Below 700 pixels wide,
+       the CSS turns it into week cards below each other (see school.css). The
+       day name (Ma/Di/...) is then shown in each cell, so you still see which
+       day a dropdown belongs to. #}
     {% set dagnamen = [_('Ma'), _('Di'), _('Wo'), _('Do'), _('Vr')] %}
     <div class="agenda-scroll">
       <table class="sb-table agenda-table">
@@ -119,11 +117,9 @@
               </td>
 
               {% for d in wk.days %}
-                {#
-                  d.selected == "" means: no deviation, this day follows
-                  the standaardweek. Any other value is a deviation and
-                  gets the agenda-cell--afwijking marker.
-                #}
+                {# d.selected == "" means: nothing special, this day follows
+                   the standaardweek. Any other value is a deviation and gets
+                   the agenda-cell--afwijking marker. #}
                 <td class="cell{{ ' agenda-cell--afwijking' if d.selected else '' }}"
                     {%- if d.selected %} title="{{ _('Wijkt af van de standaardweek') }}"{% endif %}>
                   <span class="agenda-day-label">{{ dagnamen[loop.index0] }}</span>

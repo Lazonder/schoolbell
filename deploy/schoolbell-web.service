@@ -1,6 +1,5 @@
-# VOORBEELD — install.sh genereert de echte unit met jouw paden.
-# Handmatig gebruiken? Vervang <gebruiker> en /pad/naar/schoolbell.
-# Zie deploy/README.md.
+# EXAMPLE: install.sh makes the real service file, with your paths. Using it by
+# hand? Replace <gebruiker> and /pad/naar/schoolbell. See deploy/README.md.
 [Unit]
 Description=Schoolbell Web (Gunicorn behind Nginx)
 After=network.target
@@ -10,7 +9,8 @@ User=<gebruiker>
 WorkingDirectory=/pad/naar/schoolbell
 EnvironmentFile=/etc/schoolbell/web.env
 Environment="SCHOOLBELL_CONFIG=/etc/schoolbell/config.json"
-# Waar de PipeWire van <gebruiker> luistert (uid: `id -u <gebruiker>`).
+# Where the PipeWire (sound server) of <gebruiker> listens (uid: id -u
+# <gebruiker>).
 Environment="XDG_RUNTIME_DIR=/run/user/<uid>"
 ExecStart=/pad/naar/schoolbell/venv/bin/gunicorn \
   --workers 2 \

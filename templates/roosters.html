@@ -58,11 +58,11 @@
                   {% if moments %}
                     {% for m in moments|sort(attribute='tijd') %}
                       {% if edit_r == naam and edit_i == loop.index0 %}
-                        {# Inline edit row: replace the whole row with one
-                           wide cell containing the edit form. The form has
-                           the same shape as the "Moment toevoegen"-form so
-                           the layout is consistent. Fields are pre-filled
-                           with the current values of this moment. #}
+                        {# Edit row: the whole row becomes one wide cell with
+                           the edit form in it. The form looks the same as the
+                           "Moment toevoegen" form, so the layout stays the
+                           same. The fields are filled in with the current
+                           values of this moment. #}
                         <tr id="edit" class="sb-edit-row">
                           <td colspan="5">
                             <form method="post"
@@ -218,10 +218,10 @@
                 </select>
               </div>
 
-              {# Optional warning bell. Both fields default to empty/0; the
-                 handler treats either of those as 'no warning'. The select
-                 is intentionally not required so the common case (no
-                 warning) requires zero clicks. #}
+              {# Optional warning bell. Both fields start empty (or 0); the
+                 server treats either as 'no warning'. The dropdown is on
+                 purpose not required, so the most common case (no warning)
+                 needs no clicks at all. #}
               <div class="line3 sb-warn-row">
                 <span class="sb-help">{{ _('Waarschuwing:') }}</span>
                 <input name="warn_min"
