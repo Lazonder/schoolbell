@@ -185,6 +185,10 @@ body{
 .sb-label{ font-size:.95rem; color: var(--sb-color-muted); }
 .sb-input,
 .sb-select {
+  /* border-box: de rand en de binnenruimte (padding) vallen binnen de
+     breedte van 100%. Zonder deze regel werd een veld 100% + 22px breed
+     en stak het rechts buiten zijn kaart of over het veld ernaast. */
+  box-sizing: border-box;
   width: 100%;
   padding: 8px 10px;
   border-radius: 10px;
@@ -252,34 +256,43 @@ body{
   font-size: 0.95em;
 }
 
-/* Roosters naast elkaar. Bewust een multi-column layout en geen CSS
-   grid: in een grid is elke rij even hoog als de langste kaart erin,
-   dus een kort rooster laat een groot gat onder zich vallen wanneer
-   het rooster ernaast veel langer is. Met multi-column pakt elke
-   kaart strak onder de vorige in dezelfde kolom. De kolommen zijn
-   minstens 360px breed — dezelfde ondergrens die de oude grid via
-   minmax() gebruikte. */
+/* Roosters onder elkaar, elk over de volle breedte. Vroeger stonden
+   ze in kolommen naast elkaar, maar een kolom was dan hooguit ~530px
+   breed. De tabel met vijf kolommen paste daar niet in: tijden braken
+   af (08:3 / 0), bestandsnamen liepen over drie regels en de tabel
+   stak buiten de kaart. Nu de roosters inklapbaar zijn, is een
+   dichtgeklapt rooster maar één regel hoog, dus onder elkaar kost
+   weinig ruimte. Een opengeklapt rooster krijgt de volle breedte en
+   elk moment past dan op één regel. */
 .grid-roosters {
   display: block;
-  column-width: 360px;
-  column-gap: var(--sb-gap);
 }
 
-/* Roosterkaarten: de breedte wordt door de kolom bepaald, dus geen
-   min-width. In de multi-column layout moet elke kaart in één stuk
-   blijven (nooit over een kolomgrens gesplitst) en draagt hij zijn
-   eigen onderlinge ruimte, want kolom-layouts hebben geen row-gap.
-   margin-top wordt op 0 gezet om de algemene '.sb-card + .sb-card'-
-   regel te neutraliseren; die zou anders de eerste kaart van een
-   volgende kolom omlaag duwen en uit lijn brengen met de eerste. */
 .card.rooster {
   min-width: 0;
 }
 
+/* De algemene '.sb-card + .sb-card'-regel geeft alleen ruimte boven
+   de tweede kaart en verder. Hier krijgt elke roosterkaart dezelfde
+   ruimte eronder, ook de laatste, zodat er ook ruimte is tot de
+   kaart 'Nieuw rooster'. */
 .grid-roosters > .card.rooster {
-  break-inside: avoid;
   margin-top: 0;
   margin-bottom: var(--sb-gap);
+}
+
+/* Vangnet voor smalle schermen (telefoon): past de tabel niet in de
+   kaart, dan kun je hem binnen de kaart opzij schuiven in plaats van
+   dat hij eruit steekt. */
+.sb-table-scroll {
+  overflow-x: auto;
+}
+
+/* De knop 'Rooster verwijderen' wat verder van 'Moment toevoegen',
+   zodat je niet per ongeluk de rode knop pakt. */
+.sb-rooster__delete {
+  display: block;
+  margin-top: calc(var(--sb-gap) * 1.5);
 }
 
 /* Inklapbare roosterkaarten (<details>/<summary> in roosters.html).
@@ -342,6 +355,14 @@ body{
   width: 6.5rem;
 }
 
+/* Een tijd (08:30) nooit over twee regels breken. De algemene regel
+   '.sb-table code.sb-code-mono' verderop staat break-all toe (voor
+   lange JSON in andere tabellen); in de tijdkolom zetten we dat uit. */
+.sb-table .col-tijd code.sb-code-mono {
+  white-space: nowrap;
+  word-break: normal;
+}
+
 .sb-table .col-acties {
   /* Bevat nu twee icoonknoppen (✎ bewerken en ✕ verwijderen). De ruimte
      is iets ruimer dan strikt nodig zodat de knoppen niet aan de cel-
@@ -384,11 +405,33 @@ body{
   align-items: center;
 }
 
+/* Regel 2 bevat alleen de keuzelijst met het geluid. Vroeger stond
+   er ook een knop naast (vandaar een tweede kolom van 180px); die
+   lege kolom maakte de keuzelijst onnodig smal. */
 .add-form .line2 {
   display: grid;
-  grid-template-columns: 1fr 180px;
+  grid-template-columns: 1fr;
   gap: var(--sb-gap);
   align-items: center;
+}
+
+/* Regel 3: 'Waarschuwing: [5] min. eerder met [geluid] [knop]' op
+   één regel. Is de kaart te smal, dan lopen de onderdelen door naar
+   een volgende regel (flex-wrap) in plaats van buiten de kaart. */
+.add-form .sb-warn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+.add-form .sb-warn-row .sb-warn-min {
+  flex: none;
+  width: 5rem;
+}
+.add-form .sb-warn-row .sb-warn-bestand {
+  flex: 1 1 12rem;
+  width: auto;
+  min-width: 0;
 }
 
 /* New-schedule form at the bottom */
