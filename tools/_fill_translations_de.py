@@ -202,6 +202,8 @@ TRANSLATIONS: dict[str, str] = {
     "Verwijder dit moment": "Diesen Moment löschen",
     "Bewerk dit moment": "Diesen Moment bearbeiten",
     "Geen momenten": "Keine Momente",
+    "1 moment": "1 Moment",
+    "%(n)s momenten": "%(n)s Momente",
     "Naam (verplicht)": "Name (erforderlich)",
     "— Kies geluid —": "— Klang wählen —",
     "Waarschuwing:": "Warnung:",

@@ -282,6 +282,61 @@ body{
   margin-bottom: var(--sb-gap);
 }
 
+/* Inklapbare roosterkaarten (<details>/<summary> in roosters.html).
+   De kopregel (summary) is de knop: klik erop en het rooster klapt
+   open of dicht. Het standaard driehoekje van de browser verbergen we
+   en vervangen we door een eigen pijltje (::before), zodat het er in
+   elke browser en in licht én donker thema hetzelfde uitziet. Het
+   pijltje wijst naar rechts als het rooster dicht is en naar beneden
+   als het open is. */
+.sb-rooster > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  cursor: pointer;
+  list-style: none;          /* Firefox: geen standaard driehoekje */
+  border-radius: 8px;
+  user-select: none;         /* dubbelklik selecteert geen tekst */
+}
+.sb-rooster > summary::-webkit-details-marker {
+  display: none;             /* Chrome/Safari: geen standaard driehoekje */
+}
+.sb-rooster > summary::before {
+  content: "";
+  flex: none;
+  width: .5em;
+  height: .5em;
+  margin-inline: 2px 4px;
+  border-right: 2px solid var(--sb-color-muted);
+  border-bottom: 2px solid var(--sb-color-muted);
+  transform: rotate(-45deg); /* wijst naar rechts */
+  transition: transform .15s ease;
+}
+.sb-rooster[open] > summary::before {
+  transform: rotate(45deg);  /* wijst naar beneden */
+}
+.sb-rooster > summary:hover::before,
+.sb-rooster > summary:focus-visible::before {
+  border-color: var(--sb-color-primary);
+}
+.sb-rooster > summary:focus-visible {
+  outline: 2px solid var(--sb-color-primary);
+  outline-offset: 4px;
+}
+.sb-rooster__title {
+  margin: 0;                 /* de kaart is dicht maar één regel hoog */
+}
+.sb-rooster__meta {
+  margin-left: auto;         /* aantal momenten en tijden rechts */
+}
+.sb-rooster__body {
+  margin-top: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sb-rooster > summary::before { transition: none; }
+}
+
 /* Column widths in the schedule table */
 .sb-table .col-tijd {
   width: 6.5rem;

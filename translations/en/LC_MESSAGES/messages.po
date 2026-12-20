@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-04 22:20+0000\n"
+"POT-Creation-Date: 2026-12-20 18:45+0000\n"
 "PO-Revision-Date: 2026-05-10 10:23+0200\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: en\n"
@@ -183,7 +183,7 @@ msgid "Alleen bestanden met deze extensies zijn toegestaan: %(exts)s."
 msgstr "Only files with these extensions are allowed: %(exts)s."
 
 #: blueprints/geluiden.py:130 blueprints/geluiden.py:139
-#: blueprints/roosters.py:149
+#: blueprints/roosters.py:166
 msgid "Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."
 msgstr "Invalid name. Use 1–35 characters: letters, digits, space, _ or -."
 
@@ -229,7 +229,7 @@ msgstr "Playback failed: %(err)s"
 msgid "Stopsignaal verstuurd."
 msgstr "Stop signal sent."
 
-#: blueprints/geluiden.py:296 blueprints/roosters.py:211
+#: blueprints/geluiden.py:296 blueprints/roosters.py:234
 #, python-format
 msgid " en %(n)d meer"
 msgstr " and %(n)d more"
@@ -253,35 +253,35 @@ msgstr "Deleted: %(name)s"
 msgid "Kon niet verwijderen: %(err)s"
 msgstr "Could not delete: %(err)s"
 
-#: blueprints/roosters.py:139
+#: blueprints/roosters.py:156
 msgid "Naam van rooster is verplicht."
 msgstr "Schedule name is required."
 
-#: blueprints/roosters.py:154
+#: blueprints/roosters.py:171
 msgid "Er bestaat al een rooster met deze naam."
 msgstr "A schedule with this name already exists."
 
-#: blueprints/roosters.py:167
+#: blueprints/roosters.py:184
 #, python-format
 msgid "Rooster '%(naam)s' aangemaakt."
 msgstr "Schedule '%(naam)s' created."
 
-#: blueprints/roosters.py:184 blueprints/roosters.py:289
-#: blueprints/roosters.py:378 blueprints/roosters.py:424
+#: blueprints/roosters.py:202 blueprints/roosters.py:312
+#: blueprints/roosters.py:401 blueprints/roosters.py:447
 msgid "Onbekend rooster."
 msgstr "Unknown schedule."
 
-#: blueprints/roosters.py:208
+#: blueprints/roosters.py:231
 #, python-format
 msgid "Standaardweek (%(dagen)s)"
 msgstr "Default week (%(dagen)s)"
 
-#: blueprints/roosters.py:212
+#: blueprints/roosters.py:235
 #, python-format
 msgid "Agenda (%(voorb)s%(meer)s)"
 msgstr "Calendar (%(voorb)s%(meer)s)"
 
-#: blueprints/roosters.py:214
+#: blueprints/roosters.py:237
 #, python-format
 msgid ""
 "Rooster '%(rooster)s' is nog in gebruik bij: %(delen)s. Haal deze "
@@ -290,51 +290,51 @@ msgstr ""
 "Schedule '%(rooster)s' is still in use by: %(delen)s. Remove those "
 "references first before deleting the schedule."
 
-#: blueprints/roosters.py:224
+#: blueprints/roosters.py:247
 #, python-format
 msgid "Rooster '%(rooster)s' verwijderd."
 msgstr "Schedule '%(rooster)s' deleted."
 
-#: blueprints/roosters.py:247 blueprints/roosters.py:340
+#: blueprints/roosters.py:270 blueprints/roosters.py:363
 msgid "Tijd moet in formaat UU:MM (bijv. 8:05 of 08:05)."
 msgstr "Time must be in format HH:MM (e.g. 8:05 or 08:05)."
 
-#: blueprints/roosters.py:250 blueprints/roosters.py:343
+#: blueprints/roosters.py:273 blueprints/roosters.py:366
 msgid "Naam is verplicht."
 msgstr "Name is required."
 
-#: blueprints/roosters.py:253 blueprints/roosters.py:346
+#: blueprints/roosters.py:276 blueprints/roosters.py:369
 msgid "Kies een geluidsbestand."
 msgstr "Pick an audio file."
 
-#: blueprints/roosters.py:256 blueprints/roosters.py:279
-#: blueprints/roosters.py:349 blueprints/roosters.py:368
+#: blueprints/roosters.py:279 blueprints/roosters.py:302
+#: blueprints/roosters.py:372 blueprints/roosters.py:391
 #, python-format
 msgid "Geluidsbestand '%(bestand)s' bestaat niet."
 msgstr "Audio file '%(bestand)s' does not exist."
 
-#: blueprints/roosters.py:270 blueprints/roosters.py:359
+#: blueprints/roosters.py:293 blueprints/roosters.py:382
 msgid "Waarschuwing: minuten moeten een getal zijn."
 msgstr "Warning: minutes must be a number."
 
-#: blueprints/roosters.py:273 blueprints/roosters.py:362
+#: blueprints/roosters.py:296 blueprints/roosters.py:385
 msgid "Waarschuwing: minuten moeten tussen 0 en 60 liggen."
 msgstr "Warning: minutes must be between 0 and 60."
 
-#: blueprints/roosters.py:276 blueprints/roosters.py:365
+#: blueprints/roosters.py:299 blueprints/roosters.py:388
 msgid "Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."
 msgstr "Pick a sound for the warning bell, or set 'minutes earlier' to 0."
 
-#: blueprints/roosters.py:308
+#: blueprints/roosters.py:331
 #, python-format
 msgid "Moment toegevoegd aan '%(rooster)s'."
 msgstr "Moment added to '%(rooster)s'."
 
-#: blueprints/roosters.py:382 blueprints/roosters.py:436
+#: blueprints/roosters.py:405 blueprints/roosters.py:459
 msgid "Onbekende regel."
 msgstr "Unknown row."
 
-#: blueprints/roosters.py:385 blueprints/roosters.py:428
+#: blueprints/roosters.py:408 blueprints/roosters.py:451
 msgid ""
 "Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer"
 " het opnieuw."
@@ -342,26 +342,26 @@ msgstr ""
 "This schedule has changed in the meantime. Check the updated list and try"
 " again."
 
-#: blueprints/roosters.py:407
+#: blueprints/roosters.py:430
 #, python-format
 msgid "Moment '%(naam)s' bijgewerkt in '%(rooster)s'."
 msgstr "Moment '%(naam)s' updated in '%(rooster)s'."
 
-#: blueprints/roosters.py:434
+#: blueprints/roosters.py:457
 #, python-format
 msgid "Moment '%(naam)s' verwijderd uit '%(rooster)s'."
 msgstr "Moment '%(naam)s' deleted from '%(rooster)s'."
 
-#: blueprints/roosters.py:472
+#: blueprints/roosters.py:495
 #, python-format
 msgid "'%(keuze)s' bestaat niet als rooster; overslaan voor %(dag)s."
 msgstr "'%(keuze)s' does not exist as a schedule; skipping for %(dag)s."
 
-#: blueprints/roosters.py:493
+#: blueprints/roosters.py:516
 msgid "Standaardweek opgeslagen."
 msgstr "Default week saved."
 
-#: blueprints/roosters.py:496
+#: blueprints/roosters.py:519
 #, python-format
 msgid ""
 "%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster"
@@ -579,7 +579,7 @@ msgid "IVKO Schoolbel"
 msgstr "IVKO School bell"
 
 #: templates/base.html:87 templates/roosters.html:2 templates/roosters.html:7
-#: templates/roosters.html:231
+#: templates/roosters.html:258
 msgid "Roosters"
 msgstr "Schedules"
 
@@ -644,7 +644,7 @@ msgstr "IVKO · School bell"
 msgid "Weet je het zeker?"
 msgstr "Are you sure?"
 
-#: templates/base.html:193 templates/roosters.html:96
+#: templates/base.html:193 templates/roosters.html:122
 msgid "Annuleren"
 msgstr "Cancel"
 
@@ -711,7 +711,7 @@ msgstr ""
 "Admins automatically get access to all tabs; these checkboxes are then "
 "ignored."
 
-#: templates/gebruikers.html:84 templates/roosters.html:92
+#: templates/gebruikers.html:84 templates/roosters.html:118
 #: templates/settings.html:170 templates/standaardweek.html:48
 msgid "Opslaan"
 msgstr "Save"
@@ -736,7 +736,7 @@ msgstr "Delete user %(u)s?"
 
 #: templates/gebruikers.html:114 templates/gebruikers.html:118
 #: templates/geluiden.html:56 templates/geluiden.html:61
-#: templates/roosters.html:134 templates/roosters.html:220
+#: templates/roosters.html:160 templates/roosters.html:246
 msgid "Verwijderen"
 msgstr "Delete"
 
@@ -756,7 +756,7 @@ msgstr "At least 8 characters."
 msgid "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles)."
 msgstr "These checkboxes are ignored for admins (admins always get everything)."
 
-#: templates/gebruikers.html:192 templates/roosters.html:254
+#: templates/gebruikers.html:192 templates/roosters.html:281
 msgid "Aanmaken"
 msgstr "Create"
 
@@ -852,11 +852,11 @@ msgstr "Upcoming bell moments"
 msgid "Datum/Tijd"
 msgstr "Date/Time"
 
-#: templates/logs.html:23 templates/logs.html:93 templates/roosters.html:21
+#: templates/logs.html:23 templates/logs.html:93 templates/roosters.html:47
 msgid "Naam"
 msgstr "Name"
 
-#: templates/logs.html:24 templates/logs.html:95 templates/roosters.html:22
+#: templates/logs.html:24 templates/logs.html:95 templates/roosters.html:48
 msgid "Bestand"
 msgstr "File"
 
@@ -892,7 +892,7 @@ msgstr "No UI actions logged."
 msgid "Recente bel-events (daemon)"
 msgstr "Recent bell events (daemon)"
 
-#: templates/logs.html:94 templates/roosters.html:20
+#: templates/logs.html:94 templates/roosters.html:46
 msgid "Tijd"
 msgstr "Time"
 
@@ -928,61 +928,70 @@ msgstr "No more bells today."
 msgid "om"
 msgstr "at"
 
-#: templates/roosters.html:23
+#: templates/roosters.html:32
+msgid "1 moment"
+msgstr "1 moment"
+
+#: templates/roosters.html:34
+#, python-format
+msgid "%(n)s momenten"
+msgstr "%(n)s moments"
+
+#: templates/roosters.html:37 templates/roosters.html:180
+msgid "Geen momenten"
+msgstr "No moments"
+
+#: templates/roosters.html:49
 msgid "Waarschuwing"
 msgstr "Warning"
 
-#: templates/roosters.html:57 templates/roosters.html:174
+#: templates/roosters.html:83 templates/roosters.html:200
 msgid "Naam (verplicht)"
 msgstr "Name (required)"
 
-#: templates/roosters.html:66 templates/roosters.html:182
+#: templates/roosters.html:92 templates/roosters.html:208
 msgid "— Kies geluid —"
 msgstr "— Pick sound —"
 
-#: templates/roosters.html:74 templates/roosters.html:194
+#: templates/roosters.html:100 templates/roosters.html:220
 msgid "Waarschuwing:"
 msgstr "Warning:"
 
-#: templates/roosters.html:82 templates/roosters.html:202
+#: templates/roosters.html:108 templates/roosters.html:228
 msgid "Minuten vóór de bel een waarschuwing afspelen (0 = uit)"
 msgstr "Minutes before the bell to play a warning (0 = off)"
 
-#: templates/roosters.html:84 templates/roosters.html:203
+#: templates/roosters.html:110 templates/roosters.html:229
 msgid "min. eerder met"
 msgstr "min. earlier with"
 
-#: templates/roosters.html:86 templates/roosters.html:205
+#: templates/roosters.html:112 templates/roosters.html:231
 msgid "— geen waarschuwing —"
 msgstr "— no warning —"
 
-#: templates/roosters.html:114
+#: templates/roosters.html:140
 #, python-format
 msgid "%(warn_min)s min eerder · %(warn_bestand)s"
 msgstr "%(warn_min)s min earlier · %(warn_bestand)s"
 
-#: templates/roosters.html:128
+#: templates/roosters.html:154
 msgid "Bewerk dit moment"
 msgstr "Edit this moment"
 
-#: templates/roosters.html:133
+#: templates/roosters.html:159
 #, python-format
 msgid "Moment %(tijd)s (%(naam)s) verwijderen?"
 msgstr "Delete moment %(tijd)s (%(naam)s)?"
 
-#: templates/roosters.html:143
+#: templates/roosters.html:169
 msgid "Verwijder dit moment"
 msgstr "Delete this moment"
 
-#: templates/roosters.html:154
-msgid "Geen momenten"
-msgstr "No moments"
-
-#: templates/roosters.html:211
+#: templates/roosters.html:237
 msgid "Moment toevoegen"
 msgstr "Add moment"
 
-#: templates/roosters.html:219
+#: templates/roosters.html:245
 #, python-format
 msgid ""
 "Rooster &quot;%(naam)s&quot; verwijderen? Dit verwijdert ook alle "
@@ -991,23 +1000,23 @@ msgstr ""
 "Delete schedule &quot;%(naam)s&quot;? This also deletes all moments in "
 "this schedule."
 
-#: templates/roosters.html:223
+#: templates/roosters.html:249
 msgid "Rooster verwijderen"
 msgstr "Delete schedule"
 
-#: templates/roosters.html:232
+#: templates/roosters.html:259
 msgid "Er zijn nog geen roosters. Maak de eerste aan."
 msgstr "There are no schedules yet. Create the first one."
 
-#: templates/roosters.html:238
+#: templates/roosters.html:265
 msgid "Nieuw rooster"
 msgstr "New schedule"
 
-#: templates/roosters.html:245
+#: templates/roosters.html:272
 msgid "Naam nieuw rooster"
 msgstr "Name of new schedule"
 
-#: templates/roosters.html:250
+#: templates/roosters.html:277
 msgid "Start als kopie van het eerste rooster"
 msgstr "Start as a copy of the first schedule"
 

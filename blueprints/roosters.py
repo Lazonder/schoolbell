@@ -86,15 +86,30 @@ def _is_same_moment(moment: dict) -> bool:
     )
 
 
+def _terug_naar(rooster: str):
+    """Go back to the Roosters page with ``rooster`` folded open.
+
+    On the Roosters page every rooster is a fold-out card that starts
+    closed. After adding, changing or deleting a moment you want to see
+    the result and carry on in the same rooster, so we pass its name as
+    ``?open=...`` and the page opens that card. A name that doesn't
+    exist (any more) simply matches no card, so nothing opens.
+    """
+    return redirect(url_for("roosters.roosters", open=rooster))
+
+
 # -- Roosters --
 @roosters_bp.route("/roosters", methods=["GET"])
 @wi.tab_required("roosters")
 def roosters():
     """Show the roosters overview page.
 
-    Lists all existing roosters with their bell moments. If the URL
-    contains ``?edit_r=`` and ``?edit_i=``, the matching moment row
-    is shown as an editable form instead of read-only text.
+    Lists all existing roosters with their bell moments. Each rooster
+    is a fold-out card that starts closed. If the URL contains
+    ``?edit_r=`` and ``?edit_i=``, the matching moment row is shown as
+    an editable form instead of read-only text (and its rooster is
+    open). ``?open=<naam>`` opens that one rooster; the save handlers
+    below send you back with it (see _terug_naar).
     """
     wi.ensure_dirs()
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
@@ -111,6 +126,7 @@ def roosters():
         edit_i = int(request.args.get("edit_i", ""))
     except (TypeError, ValueError):
         edit_i = -1
+    open_r = request.args.get("open") or ""
 
     return render_template(
         "roosters.html",
@@ -120,6 +136,7 @@ def roosters():
         geluiden=geluiden,
         edit_r=edit_r,
         edit_i=edit_i,
+        open_r=open_r,
     )
 
 
@@ -165,7 +182,8 @@ def add_rooster():
 
     wi.log_event("ui", {"action": "add_rooster", "rooster": naam})
     flash(_("Rooster '%(naam)s' aangemaakt.", naam=naam))
-    return redirect(url_for("roosters.roosters"))
+    # Open the new rooster right away, so you can add its moments.
+    return _terug_naar(naam)
 
 
 @roosters_bp.route("/roosters/<rooster>/delete", methods=["POST"])
@@ -250,16 +268,16 @@ def add_moment(rooster):
 
     if not tijd:
         flash(_("Tijd moet in formaat UU:MM (bijv. 8:05 of 08:05)."))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
     if not naam:
         flash(_("Naam is verplicht."))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
     if not bestand:
         flash(_("Kies een geluidsbestand."))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
     if not _bestand_bestaat(bestand):
         flash(_("Geluidsbestand '%(bestand)s' bestaat niet.", bestand=bestand))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
 
     # Optional warning fields. Empty/0 -> no warning. The form sends
     # both, the user just leaves them at defaults if they don't want
@@ -273,16 +291,16 @@ def add_moment(rooster):
             warn_min = int(warn_min_raw)
         except ValueError:
             flash(_("Waarschuwing: minuten moeten een getal zijn."))
-            return redirect(url_for("roosters.roosters"))
+            return _terug_naar(rooster)
         if not (0 <= warn_min <= 60):
             flash(_("Waarschuwing: minuten moeten tussen 0 en 60 liggen."))
-            return redirect(url_for("roosters.roosters"))
+            return _terug_naar(rooster)
     if warn_min > 0 and not warn_bestand:
         flash(_("Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
     if warn_min > 0 and not _bestand_bestaat(warn_bestand):
         flash(_("Geluidsbestand '%(bestand)s' bestaat niet.", bestand=warn_bestand))
-        return redirect(url_for("roosters.roosters"))
+        return _terug_naar(rooster)
 
     new_moment = {"tijd": tijd, "naam": naam, "bestand": bestand}
     if warn_min > 0 and warn_bestand:
@@ -311,7 +329,7 @@ def add_moment(rooster):
         },
     )
     flash(_("Moment toegevoegd aan '%(rooster)s'.", rooster=rooster))
-    return redirect(url_for("roosters.roosters"))
+    return _terug_naar(rooster)
 
 
 @roosters_bp.route("/roosters/<rooster>/edit-moment/<int:index>", methods=["POST"])
@@ -385,10 +403,10 @@ def edit_moment(rooster, index):
         moments = roosters[rooster]
         if not (0 <= index < len(moments)):
             flash(_("Onbekende regel."))
-            return redirect(url_for("roosters.roosters"))
+            return _terug_naar(rooster)
         if not _is_same_moment(moments[index]):
             flash(_("Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer het opnieuw."))
-            return redirect(url_for("roosters.roosters"))
+            return _terug_naar(rooster)
 
         old_moment = moments[index]
         moments[index] = new_moment
@@ -410,7 +428,7 @@ def edit_moment(rooster, index):
         },
     )
     flash(_("Moment '%(naam)s' bijgewerkt in '%(rooster)s'.", naam=naam, rooster=rooster))
-    return redirect(url_for("roosters.roosters"))
+    return _terug_naar(rooster)
 
 
 @roosters_bp.route("/roosters/<rooster>/delete-moment/<int:index>", methods=["POST"])
@@ -439,7 +457,7 @@ def delete_moment(rooster, index):
             flash(_("Moment '%(naam)s' verwijderd uit '%(rooster)s'.", naam=removed.get("naam",""), rooster=rooster))
         else:
             flash(_("Onbekende regel."))
-    return redirect(url_for("roosters.roosters"))
+    return _terug_naar(rooster)
 
 
 # -- Standaardweek --
