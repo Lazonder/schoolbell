@@ -108,8 +108,9 @@ def roosters():
     is a fold-out card that starts closed. If the URL contains
     ``?edit_r=`` and ``?edit_i=``, the matching moment row is shown as
     an editable form instead of read-only text (and its rooster is
-    open). ``?open=<naam>`` opens that one rooster; the save handlers
-    below send you back with it (see _terug_naar).
+    open). ``?open=<naam>`` opens that one rooster. The functions below
+    that save a change send you back to this page with it (see
+    _terug_naar).
     """
     wi.ensure_dirs()
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())

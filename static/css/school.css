@@ -185,9 +185,9 @@ body{
 .sb-label{ font-size:.95rem; color: var(--sb-color-muted); }
 .sb-input,
 .sb-select {
-  /* border-box: de rand en de binnenruimte (padding) vallen binnen de
-     breedte van 100%. Zonder deze regel werd een veld 100% + 22px breed
-     en stak het rechts buiten zijn kaart of over het veld ernaast. */
+  /* border-box: the border and the inner space (padding) count inside
+     the width of 100%. Without this rule a field became 100% + 22px
+     wide and stuck out of its card, or over the field next to it. */
   box-sizing: border-box;
   width: 100%;
   padding: 8px 10px;
@@ -256,14 +256,14 @@ body{
   font-size: 0.95em;
 }
 
-/* Roosters onder elkaar, elk over de volle breedte. Vroeger stonden
-   ze in kolommen naast elkaar, maar een kolom was dan hooguit ~530px
-   breed. De tabel met vijf kolommen paste daar niet in: tijden braken
-   af (08:3 / 0), bestandsnamen liepen over drie regels en de tabel
-   stak buiten de kaart. Nu de roosters inklapbaar zijn, is een
-   dichtgeklapt rooster maar één regel hoog, dus onder elkaar kost
-   weinig ruimte. Een opengeklapt rooster krijgt de volle breedte en
-   elk moment past dan op één regel. */
+/* Roosters are shown one below the other, each across the full width.
+   They used to stand side by side in columns, but then a column was
+   at most about 530px wide. The table with five columns did not fit:
+   times broke over two lines (08:3 / 0), file names ran over three
+   lines and the table stuck out of the card. Now that a rooster can
+   be folded shut, a closed rooster is only one line high, so putting
+   them below each other costs little space. An open rooster gets the
+   full width, so every moment fits on one line. */
 .grid-roosters {
   display: block;
 }
@@ -272,48 +272,49 @@ body{
   min-width: 0;
 }
 
-/* De algemene '.sb-card + .sb-card'-regel geeft alleen ruimte boven
-   de tweede kaart en verder. Hier krijgt elke roosterkaart dezelfde
-   ruimte eronder, ook de laatste, zodat er ook ruimte is tot de
-   kaart 'Nieuw rooster'. */
+/* The general rule '.sb-card + .sb-card' only adds space above the
+   second card and the ones after it. Here every rooster card gets the
+   same space below it instead, the last one too, so there is also
+   space before the 'Nieuw rooster' card. */
 .grid-roosters > .card.rooster {
   margin-top: 0;
   margin-bottom: var(--sb-gap);
 }
 
-/* Vangnet voor smalle schermen (telefoon): past de tabel niet in de
-   kaart, dan kun je hem binnen de kaart opzij schuiven in plaats van
-   dat hij eruit steekt. */
+/* Safety net for narrow screens (a phone): if the table does not fit
+   in the card, you can slide it sideways inside the card, instead of
+   it sticking out. */
 .sb-table-scroll {
   overflow-x: auto;
 }
 
-/* De knop 'Rooster verwijderen' wat verder van 'Moment toevoegen',
-   zodat je niet per ongeluk de rode knop pakt. */
+/* Put the 'Rooster verwijderen' button a bit further away from
+   'Moment toevoegen', so you don't hit the red button by mistake. */
 .sb-rooster__delete {
   display: block;
   margin-top: calc(var(--sb-gap) * 1.5);
 }
 
-/* Inklapbare roosterkaarten (<details>/<summary> in roosters.html).
-   De kopregel (summary) is de knop: klik erop en het rooster klapt
-   open of dicht. Het standaard driehoekje van de browser verbergen we
-   en vervangen we door een eigen pijltje (::before), zodat het er in
-   elke browser en in licht én donker thema hetzelfde uitziet. Het
-   pijltje wijst naar rechts als het rooster dicht is en naar beneden
-   als het open is. */
+/* Rooster cards that fold open and shut (<details>/<summary> in
+   roosters.html). The header line (the summary) works as the button:
+   click it and the rooster folds open or shut. We hide the small
+   triangle the browser shows by itself and draw our own arrow instead
+   (::before adds a bit of content in front of the text). That way it
+   looks the same in every browser and in the light and dark theme.
+   The arrow points right when the rooster is shut and down when it
+   is open. */
 .sb-rooster > summary {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
   cursor: pointer;
-  list-style: none;          /* Firefox: geen standaard driehoekje */
+  list-style: none;          /* Firefox: no built-in triangle */
   border-radius: 8px;
-  user-select: none;         /* dubbelklik selecteert geen tekst */
+  user-select: none;         /* a double click doesn't select text */
 }
 .sb-rooster > summary::-webkit-details-marker {
-  display: none;             /* Chrome/Safari: geen standaard driehoekje */
+  display: none;             /* Chrome/Safari: no built-in triangle */
 }
 .sb-rooster > summary::before {
   content: "";
@@ -323,29 +324,34 @@ body{
   margin-inline: 2px 4px;
   border-right: 2px solid var(--sb-color-muted);
   border-bottom: 2px solid var(--sb-color-muted);
-  transform: rotate(-45deg); /* wijst naar rechts */
+  transform: rotate(-45deg); /* points right */
   transition: transform .15s ease;
 }
 .sb-rooster[open] > summary::before {
-  transform: rotate(45deg);  /* wijst naar beneden */
+  transform: rotate(45deg);  /* points down */
 }
 .sb-rooster > summary:hover::before,
 .sb-rooster > summary:focus-visible::before {
   border-color: var(--sb-color-primary);
 }
+/* When you reach the header line with the Tab key, it gets a clear
+   outline, so people who use the keyboard can see where they are. */
 .sb-rooster > summary:focus-visible {
   outline: 2px solid var(--sb-color-primary);
   outline-offset: 4px;
 }
 .sb-rooster__title {
-  margin: 0;                 /* de kaart is dicht maar één regel hoog */
+  margin: 0;                 /* so a shut card is only one line high */
 }
 .sb-rooster__meta {
-  margin-left: auto;         /* aantal momenten en tijden rechts */
+  margin-left: auto;         /* number of moments and times on the right */
 }
 .sb-rooster__body {
   margin-top: 12px;
 }
+/* Some people switch off animations in their computer's settings
+   (for example because moving things make them feel unwell). Then
+   the arrow turns at once, without the short animation. */
 @media (prefers-reduced-motion: reduce) {
   .sb-rooster > summary::before { transition: none; }
 }
@@ -355,37 +361,38 @@ body{
   width: 6.5rem;
 }
 
-/* Een tijd (08:30) nooit over twee regels breken. De algemene regel
-   '.sb-table code.sb-code-mono' verderop staat break-all toe (voor
-   lange JSON in andere tabellen); in de tijdkolom zetten we dat uit. */
+/* Never break a time (08:30) over two lines. The general rule
+   '.sb-table code.sb-code-mono' further down lets text break at any
+   letter (word-break: break-all). That rule is meant for long JSON
+   text (the text format of the data files) in other tables. In the
+   time column we switch it off. */
 .sb-table .col-tijd code.sb-code-mono {
   white-space: nowrap;
   word-break: normal;
 }
 
 .sb-table .col-acties {
-  /* Bevat nu twee icoonknoppen (✎ bewerken en ✕ verwijderen). De ruimte
-     is iets ruimer dan strikt nodig zodat de knoppen niet aan de cel-
-     rand kleven, en zodat een eventuele derde knop ooit past zonder
-     dat de tabel opnieuw indeelt. */
+  /* Holds two icon buttons (✎ edit and ✕ delete). The space is a bit
+     wider than strictly needed, so the buttons don't touch the edge
+     of the cell, and so a third button could fit one day without the
+     table changing its layout. */
   width: 6rem;
   text-align: right;
   white-space: nowrap;
 }
 
-/* Geef de twee icoonknoppen wat ademruimte ten opzichte van elkaar.
-   Zonder gap stoten ze tegen elkaar omdat ze inline-flex zijn en
-   geen margin meekrijgen van .sb-btn zelf. */
+/* Give the two icon buttons some room between them. Without it they
+   touch each other, because .sb-btn itself gives them no outer space
+   (margin). */
 .sb-table .col-acties .sb-btn + .sb-btn,
 .sb-table .col-acties .sb-btn + form.inline,
 .sb-table .col-acties form.inline + .sb-btn {
   margin-left: 4px;
 }
 
-/* Inline edit-rij krijgt een subtiele highlight zodat de gebruiker
-   meteen ziet welke regel hij aan het bewerken is. De kleur is een
-   lichtere variant van de hover-state, zodat hij in beide thema's
-   leesbaar blijft. */
+/* The row you are editing gets a light background, so you see right
+   away which row it is. It is the same colour a row gets when the
+   mouse is over it, so it stays readable in both themes. */
 .sb-edit-row > td {
   background: var(--sb-color-row-hover);
 }
@@ -405,9 +412,9 @@ body{
   align-items: center;
 }
 
-/* Regel 2 bevat alleen de keuzelijst met het geluid. Vroeger stond
-   er ook een knop naast (vandaar een tweede kolom van 180px); die
-   lege kolom maakte de keuzelijst onnodig smal. */
+/* Line 2 only holds the dropdown list with the sound. There used to
+   be a button next to it (that is why it had a second column of
+   180px); that empty column made the dropdown narrower than needed. */
 .add-form .line2 {
   display: grid;
   grid-template-columns: 1fr;
@@ -415,9 +422,9 @@ body{
   align-items: center;
 }
 
-/* Regel 3: 'Waarschuwing: [5] min. eerder met [geluid] [knop]' op
-   één regel. Is de kaart te smal, dan lopen de onderdelen door naar
-   een volgende regel (flex-wrap) in plaats van buiten de kaart. */
+/* Line 3: 'Waarschuwing: [5] min. eerder met [sound] [button]' on one
+   line. If the card is too narrow, the parts move on to the next line
+   (flex-wrap) instead of sticking out of the card. */
 .add-form .sb-warn-row {
   display: flex;
   flex-wrap: wrap;
@@ -854,7 +861,8 @@ html[data-huisstijl="aangepast"] .sb-header {
 }
 
 /* =========================================
-   Confirm-modal (gestyled vervanging voor confirm())
+   Confirm modal (our own styled version of the browser's
+   confirm() question box)
    ========================================= */
 
 /* The wrapper covers the whole viewport. Hidden by default; the JS

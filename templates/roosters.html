@@ -10,14 +10,17 @@
 <div class="grid-roosters">
   {% if roosters %}
     {% for naam, moments in roosters|dictsort %}
-      {# Each rooster is a fold-out card (<details>/<summary> is the
-         browser's own fold-out element, so it works without extra
-         JavaScript). Closed by default, so a long list of roosters
-         takes little space; the summary line still shows the name,
-         the number of moments and the first and last bell time.
-         A rooster opens on its own when you are editing one of its
-         moments (edit_r) or when you just changed it (open_r, set by
-         the redirect after saving), so you don't lose your place. #}
+      {# Each rooster is a card that folds open and shut. <details>
+         and <summary> are the browser's own fold-out elements, so this
+         works without extra JavaScript. A card starts shut, so a long
+         list of roosters takes little space. The header line still
+         shows the name, the number of moments and the first and last
+         bell time.
+         A card opens by itself in two cases, so you don't lose your
+         place:
+         - you are editing one of its moments (edit_r), or
+         - you just changed it: after saving, the server sends your
+           browser back to this page with ?open=<name> (open_r). #}
       {% set is_open = (naam == edit_r) or (naam == open_r) %}
       <div class="card rooster sb-card">
         <details class="sb-rooster"{% if is_open %} open{% endif %}>
@@ -145,11 +148,12 @@
                             {% endif %}
                           </td>
                           <td class="col-acties">
-                            {# Bewerk-knop: gewone <a>-link, geen formulier — het
-                               is alleen navigatie. De pagina laadt opnieuw met
-                               ?edit_r=...&edit_i=... waardoor deze rij dan als
-                               inline formulier verschijnt. De #edit-anker scrolt
-                               de geopende edit-rij in beeld. #}
+                            {# Edit button: a normal <a> link, not a form,
+                               because it only takes you to another page. The
+                               page loads again with ?edit_r=...&edit_i=..., and
+                               then this row shows up as a small form. #edit is
+                               a jump mark: the browser scrolls that row into
+                               view. #}
                             <a href="{{ url_for('roosters.roosters', edit_r=naam, edit_i=loop.index0) }}#edit"
                                class="sb-btn sb-btn--ghost sb-btn--icon"
                                title="{{ _('Bewerk dit moment') }}">

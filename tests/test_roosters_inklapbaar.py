@@ -42,7 +42,24 @@ def _details_tags(body: str) -> list[str]:
 
 
 def _open_param(location: str) -> list[str]:
+    """The value(s) of ?open=... in a redirect address (empty if none)."""
     return parse_qs(urlparse(location).query).get("open", [])
+
+
+def _header_texts(body: str) -> dict[str, str]:
+    """For each rooster: the short text in its header line.
+
+    For example {"School": "3 momenten · 08:30–15:45"}. The tests only
+    look at the numbers and times in it, not at words like "momenten",
+    because those words change with the language (see CONTRIBUTING.md).
+    """
+    pairs = re.findall(
+        r'<h2 class="sb-card__title sb-rooster__title">(.*?)</h2>\s*'
+        r'<span class="sb-help sb-rooster__meta">(.*?)</span>',
+        body,
+        re.S,
+    )
+    return {naam: " ".join(tekst.split()) for naam, tekst in pairs}
 
 
 def test_all_roosters_closed_by_default(logged_in_client):
@@ -55,18 +72,24 @@ def test_all_roosters_closed_by_default(logged_in_client):
 
 def test_summary_shows_count_and_time_range(logged_in_client):
     _seed()
-    body = logged_in_client.get("/roosters").get_data(as_text=True)
-    # Moments are stored unsorted on purpose: the range must still run
-    # from the earliest to the latest time.
-    assert "3 momenten · 08:30–15:45" in body
-    assert "1 moment · 09:00" in body
-    assert "Geen momenten" in body
+    koppen = _header_texts(logged_in_client.get("/roosters").get_data(as_text=True))
+    # "School" has 3 moments, saved out of order on purpose: the range
+    # must still run from the earliest to the latest time.
+    assert re.match(r"3\D", koppen["School"])
+    assert koppen["School"].endswith("08:30–15:45")
+    # One moment: just that one time, no range.
+    assert re.match(r"1\D", koppen["Kort"])
+    assert koppen["Kort"].endswith("09:00")
+    assert "–" not in koppen["Kort"]
+    # No moments: no number and no time.
+    assert koppen["Leeg"]
+    assert not re.search(r"\d", koppen["Leeg"])
 
 
 def test_open_param_opens_only_that_rooster(logged_in_client):
     _seed()
     body = logged_in_client.get("/roosters?open=Kort").get_data(as_text=True)
-    # dictsort: Kort, Leeg, School
+    # The roosters are shown in alphabetical order: Kort, Leeg, School.
     assert [(" open" in t) for t in _details_tags(body)] == [True, False, False]
 
 
