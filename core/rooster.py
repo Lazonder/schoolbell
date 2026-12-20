@@ -1,11 +1,12 @@
-"""Helpers that work on rooster data: time strings and moments.
+"""Helpers for rooster data: times and moments.
 
-A "rooster" is a list of moments. A moment is a small dict like::
+A "rooster" is a list of moments. A moment is a small dict like:
 
     {"tijd": "10:00", "naam": "Pauze", "bestand": "bel.mp3"}
 
-This file does not read or write files. It just cleans up and
-sorts data that someone hands it. Pure functions, easy to test.
+This file does not read or write files. It only cleans up and sorts the data it
+is given. These are pure functions (the result only depends on what you pass
+in), so they are easy to test.
 """
 
 import re
@@ -19,22 +20,22 @@ from core.dates import WEEKDAYS
 # name is always safe to put in a URL or a filename.
 NAME_RE = re.compile(r"^[A-Za-z0-9 _-]{1,35}$")
 
-# Time pattern for a 24-hour clock. Matches "HH:MM" and "HH:MM:SS".
-# Hours: 00..23, minutes/seconds: 00..59. We keep ``re.match`` later
-# strict by anchoring with ^ and $.
+# Time pattern for a 24-hour clock. Matches "HH:MM" and "HH:MM:SS". Hours:
+# 00..23, minutes and seconds: 00..59. The ^ and $ mean that the whole text
+# must match, not just a part of it.
 TIME_RE = re.compile(r"^(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$")
 
-# Form-level marker sent by the agenda dropdown when the user picks
-# '— geen bel —' for a date. Stored as JSON null in dagplanning to mean
-# 'explicit silence override on this date'. The '!' prefix is outside
-# NAME_RE so it can never collide with a real rooster name.
+# Value that the agenda's dropdown list sends when the user picks '— geen bel
+# —' for a date. It is stored as null (JSON for "nothing") in dagplanning, and
+# means: on this date, on purpose, no bell. The '!' at the start is not allowed
+# by NAME_RE, so it can never be the same as a real rooster name.
 DAGPLANNING_SILENT_FORM_VALUE = "!off"
 
 
 def normalize_time(t: str) -> str:
-    """
-    Accepts '8:05', '08:05', '11:30:00', etc.
-    Always returns 'HH:MM', or '' if the time is invalid.
+    """Clean up a time. Accepts '8:05', '08:05', '11:30:00', etc.
+
+    Always returns 'HH:MM', or '' if the time is not valid.
     """
     t = (t or "").strip()
     if not TIME_RE.match(t):
@@ -75,12 +76,11 @@ def normalize_and_sort_moments(moments):
             continue
         out = {"tijd": tijd_norm, "naam": naam, "bestand": bestand}
 
-        # Optional warning bell: rings warn_min minutes before the
-        # main moment with warn_bestand. Both fields must be valid
-        # and non-empty for a warning to actually fire. Anything
-        # else is treated as "no warning". Keeps roosters.json
-        # forward- and backward-compatible: legacy moments without
-        # the keys load fine and simply don't get a warning.
+        # Optional warning bell: rings warn_min minutes before the main moment,
+        # with the sound warn_bestand. Both fields must be filled in and valid
+        # for a warning to ring; anything else counts as "no warning". This way
+        # roosters.json works with old and new versions: older moments without
+        # these fields load fine and simply get no warning.
         warn_min = m.get("warn_min")
         warn_bestand = (m.get("warn_bestand") or "").strip()
         try:

@@ -1,3 +1,11 @@
+"""Settings of the schoolbell, stored in config.json.
+
+The web app (the Voorkeuren page) and the daemon (the background program that
+rings the bells) both read their settings from this one file. Settings is a
+dataclass (a class that mainly holds named values) with a default value for
+every setting.
+"""
+
 import fcntl
 import json
 import os
@@ -6,9 +14,10 @@ from dataclasses import dataclass, asdict, field
 from typing import List
 from pathlib import Path
 
-# Where the configuration file lives.
-# Priority: the SCHOOLBELL_CONFIG env variable (set by the systemd units).
-# Fallback: config.json next to this Python file (useful for local runs).
+# Where the settings file is.
+# First choice: the SCHOOLBELL_CONFIG environment variable (set in the systemd
+# service files, which start the programs). Otherwise: config.json next to this
+# Python file (handy when you run it on your own computer).
 CONFIG_PATH = Path(
     os.environ.get("SCHOOLBELL_CONFIG")
     or Path(__file__).with_name("config.json")
@@ -16,68 +25,71 @@ CONFIG_PATH = Path(
 
 @dataclass
 class Settings:
+    """All settings of the schoolbell, each with its default value.
+
+    The comment after a setting shows which values are allowed.
+    """
     volume_percent: int = 70              # 0..100
     max_file_size_mb: int = 15            # 1..1024
     poll_interval_sec: int = 2            # 1..60
-    # UI language. Used by Flask-Babel to pick a translation. The
-    # special value "auto" tells the server to read the browser's
-    # Accept-Language header on every request and pick the best
-    # matching supported locale. Anything else must match an entry in
-    # SUPPORTED_LOCALES (see core/i18n.py). Unknown values fall back
-    # to the default ("nl").
+    # Language of the web pages, used by Flask-Babel to choose a translation.
+    # The special value "auto" makes the server read the language the browser
+    # asks for (the Accept-Language header) on every request, and choose the
+    # best matching language we have. Any other value must be in
+    # SUPPORTED_LOCALES (see core/i18n.py). Unknown values fall back to the
+    # default ("nl").
     taal: str = "nl"                      # "nl" | "en" | "de" | "fr" | "auto"
-    # UI theme. "auto" follows the browser's system preference
-    # (prefers-color-scheme). See base.html for the application.
+    # Colour theme of the web pages. "auto" follows the light or dark setting
+    # of the computer (prefers-color-scheme). See base.html for how it is
+    # applied.
     theme_mode: str = "light"             # "light" | "dark" | "auto"
-    # House-style overrides, independent of theme_mode. "standaard"
-    # means: don't override anything, follow theme_mode as before.
-    # "aangepast" reads the three theme_custom_* fields below and
-    # injects them as inline CSS custom properties on <html>, so they
-    # win over both :root and html[data-theme="dark"].
+    # House style, separate from theme_mode. "standaard": change nothing, just
+    # follow theme_mode. "aangepast": use the three theme_custom_* colours
+    # below. They are put directly on the <html> element as CSS variables, so
+    # they win over both the light and the dark theme.
     huisstijl: str = "standaard"          # "standaard" | "aangepast"
-    # Custom-style colors. Only consulted when huisstijl == "aangepast".
-    # Stored as CSS hex strings (#rrggbb / #rgb). The three fields map
-    # to the elements the user can recolor:
-    #   - theme_custom_bg    -> page background     (--sb-color-bg)
-    #   - theme_custom_table -> cards & table fill  (--sb-color-surface
-    #                                                + --sb-color-row-alt)
-    #   - theme_custom_nav   -> navigation bar      (.sb-header: flat
-    #                                                solid color, no
-    #                                                gradient in custom)
-    # Defaults match the light theme so an "aangepast" with no further
-    # changes looks identical to "Licht / standaard".
+    # Own colours, only used when huisstijl == "aangepast". Stored as CSS
+    # colour codes (#rrggbb or #rgb). The three fields colour these parts of
+    # the page:
+    #     theme_custom_bg    -> page background   (--sb-color-bg)
+    #     theme_custom_table -> cards and tables  (--sb-color-surface + --sb-color-row-alt)
+    #     theme_custom_nav   -> navigation bar    (.sb-header: one flat colour, no gradient)
+    # The defaults are the colours of the light theme, so "aangepast" without
+    # further changes looks the same as "Licht / standaard".
     theme_custom_bg: str = "#ffffff"
     theme_custom_table: str = "#f7f7f9"
     theme_custom_nav: str = "#5b62ff"
-    # Dutch school vacation region used by the 'Vakanties importeren'
-    # button on the agenda page. The shared vakanties.json file lists
-    # vacation dates per region. This picks which list to read.
-    # Allowed values: "Noord" | "Midden" | "Zuid".
+    # School holiday region used by the 'Vakanties importeren' button on the
+    # agenda page. vakanties.json lists the holiday dates per region; this
+    # setting chooses which list to read. Allowed values: "Noord" | "Midden" |
+    # "Zuid".
     vakantieregio: str = "Noord"
-    # Master switch for the vakantie-scrape feature. When False:
-    #   - the daemon skips its periodic rijksoverheid.nl refresh,
-    #   - the Agenda's Vakanties card and Voorkeuren's status panel
-    #     are hidden,
-    #   - data/vakanties.json is left alone.
-    # Useful for installs outside the Netherlands (where Dutch school
-    # vacations don't apply) or admins who maintain vakanties.json
-    # by hand. Default True so a fresh NL install gets the feature
-    # without any extra setup.
+    # Main switch for fetching the school holidays from rijksoverheid.nl. When
+    # False:
+    # - the daemon skips its regular refresh from rijksoverheid.nl,
+    # - the Vakanties card on the Agenda page and the status box on Voorkeuren
+    #   are hidden,
+    # - data/vakanties.json is left alone.
+    # Useful for installs outside the Netherlands (where Dutch school holidays
+    # don't apply), or for admins who keep vakanties.json up to date by hand.
+    # True by default, so a new Dutch install has it without extra setup.
     vakanties_scrape_enabled: bool = True
-    # Reachability of the web UI beyond this machine. True: clients
-    # elsewhere on the LAN/WiFi may use the interface (the normal
-    # install.sh setup, with nginx listening on the network). False:
-    # only loopback clients (browser on the machine itself, and the
-    # daemon polling via 127.0.0.1) get through; everyone else sees
-    # 403. Enforced per request in webinterface._lan_toegang_filter,
-    # so flipping it needs no service restart. Note: the port itself
-    # stays open — the app refuses, the socket still listens. Default
-    # True because existing installs are reachable over the LAN today;
-    # a False default would lock their admins out on upgrade.
+    # Can the web pages be reached from other computers?
+    # True: computers elsewhere on the school network (LAN or WiFi; LAN means
+    # local area network) may use the web pages. This is the normal install.sh
+    # setup, with nginx listening on the network.
+    # False: only this machine itself gets through (a browser on the machine,
+    # and the daemon, which uses 127.0.0.1); everyone else gets error 403.
+    # Checked on every request in webinterface.lan_toegang_filter, so a change
+    # needs no restart. Note: the network port itself stays open; the
+    # connection is still accepted, and then the app refuses the visitor. True
+    # by default, because existing installs can be reached over the network
+    # today; False would lock their admins out after an update.
     lan_toegang: bool = True
-    # field(default_factory=...) is the proper way to specify a mutable
-    # default for a dataclass field. Previously this was a tuple, which
-    # didn't match the List[str] annotation.
+    # field(default_factory=...) is the right way to give a dataclass field a
+    # list as default value: a list can be changed, so every Settings object
+    # must get its own copy. This used to be a tuple, which didn't match the
+    # List[str] type.
     allowed_extensions: List[str] = field(
         default_factory=lambda: [".mp3", ".wav", ".ogg"]
     )
@@ -89,34 +101,32 @@ class Settings:
             with open(CONFIG_PATH, "r") as f:
                 data = json.load(f)
         except FileNotFoundError:
-            # No config file yet -> defaults
+            # No settings file yet: use the defaults.
             return cls()
         except json.JSONDecodeError as e:
             raise RuntimeError(f"Config file is invalid JSON: {e}")
 
-        # Merge defaults with loaded data, but only keep keys that the
-        # current dataclass actually defines. This makes the loader
-        # forward-compatible: an existing config.json with a removed
-        # field (e.g. the old "timezone" setting) doesn't crash with
-        # `TypeError: __init__() got an unexpected keyword argument`.
+        # Combine the defaults with the loaded data, but only keep the settings
+        # that this class still has. So an older config.json with a setting
+        # that was removed later (for example the old "timezone" setting)
+        # doesn't crash with `TypeError: __init__() got an unexpected keyword
+        # argument`.
         defaults = cls()
         known_keys = {f.name for f in cls.__dataclass_fields__.values()}
         merged = {**asdict(defaults), **{k: v for k, v in data.items() if k in known_keys}}
         return cls(**merged)
 
     def save(self):
-        """Save settings atomically to CONFIG_PATH.
+        """Save the settings safely to CONFIG_PATH.
 
-        Write to a tmp file in the same directory first, then `os.replace()`.
-        The replace is atomic within a single filesystem. On a crash or
-        power loss there is therefore either the old file or the complete
-        new one. Never a half-written JSON.
+        We first write a temporary file in the same folder, and then put it in
+        place with `os.replace()`, in one step. After a crash or power cut
+        there is either the old file or the complete new one, never half a
+        file.
 
-        Note: this is atomic per call, but a load -> mutate -> save
-        sequence by a route handler is not safe against a race
-        condition (when two operations happen at almost the same
-        moment and step on each other) without an additional lock.
-        Use Settings.locked() for that pattern.
+        Note: one call is safe, but "read, change, save" by a web page is not
+        safe on its own: two requests at almost the same moment could get in
+        each other's way (a "race condition"). Use Settings.locked() for that.
         """
         os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
         tmp = CONFIG_PATH.with_suffix(CONFIG_PATH.suffix + ".tmp")
@@ -129,26 +139,26 @@ class Settings:
 
 @contextmanager
 def locked():
-    """Hold an exclusive lock for read-modify-write of the settings file.
+    """Keep the settings file locked while you read, change and save it.
 
-    Same pattern as webinterface.locked_json: a `.lock` file next to
-    the config is locked via fcntl.flock LOCK_EX (an *exclusive* lock:
-    only one holder at a time, everyone else waits) for the duration
-    of the with-block.
-    Loads inside the lock, yields the Settings instance for the caller
-    to mutate, and saves on a clean exit. If the with-body raises, no
-    save happens. Useful when validation rejects an incoming payload.
+    Same idea as webinterface.locked_json: a `.lock` file next to the settings
+    file is locked with fcntl.flock LOCK_EX (an *exclusive* lock: only one
+    holder at a time, everyone else waits) for as long as the with-block runs.
+    Inside the lock the settings are loaded and handed to you to change; when
+    the block ends normally, they are saved. If the block raises an error,
+    nothing is saved. That is handy when a check rejects the new values.
 
-    Usage:
+    How to use it:
+
         with settings_store.locked() as s:
             s.volume_percent = 80
-            # automatic save on exit
+            # saved automatically at the end of the block
 
-    Why a separate lock helper here (instead of webinterface.locked_json):
-    settings live at /etc/schoolbell/config.json, outside of DATA_DIR,
-    and have their own dedicated load/save methods on the Settings
-    dataclass. Keeping the lock here means callers don't have to know
-    about CONFIG_PATH. They just say `with locked()`.
+    Why a separate lock helper here (instead of webinterface.locked_json): the
+    settings live in /etc/schoolbell/config.json, outside DATA_DIR, and the
+    Settings class has its own load and save methods. With the lock here,
+    callers don't need to know about CONFIG_PATH: they just write `with
+    locked()`.
     """
     os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
     lock_path = str(CONFIG_PATH) + ".lock"
@@ -157,8 +167,8 @@ def locked():
         fcntl.flock(lock_fd, fcntl.LOCK_EX)
         s = Settings.load()
         yield s
-        # Reached only if the with-body completed without raising;
-        # callers that want to bail without saving should raise.
+        # We only get here when the with-block finished without an error. A
+        # caller that wants to stop without saving should raise an error.
         s.save()
     finally:
         try:

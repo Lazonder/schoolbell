@@ -1,30 +1,32 @@
-"""User store backed by ``data/users.json``.
+"""The list of users, stored in ``data/users.json``.
 
-This module is intentionally pure Python: no Flask, no
-``webinterface`` import. That keeps unit tests cheap (no app context
-needed) and sidesteps a circular import — ``core.auth`` will import
-this module, and ``webinterface`` imports ``core.auth`` near the top
-of its own module load.
+This file uses plain Python on purpose: no Flask, and no import of
+``webinterface``. That keeps the tests simple (no running app needed). It also
+avoids a circular import (two files that each import the other): ``core.auth``
+imports this file, and ``webinterface`` imports ``core.auth`` while it loads.
 
-The on-disk layout under ``data/users.json``::
+What ``data/users.json`` looks like on disk:
 
     {
       "alice": {
         "pwhash":     "pbkdf2:sha256:...",
         "rol":        "admin",          # "admin" | "gebruiker"
-        "tabs":       ["*"],            # tab keys, or ["*"] for all
+        "tabs":       ["*"],            # tab names, or ["*"] for all
         "aangemaakt": "2026-05-14T10:00:00Z"
       },
       ...
     }
 
-Roles are kept simple: ``admin`` implicitly grants every tab. The
-``tabs`` field on an admin record is still maintained so that demoting
-an admin back to a regular user restores the previous tab set rather
-than wiping it. ``["*"]`` is the canonical "all tabs" marker.
+pwhash is a hash of the password: a scrambled version from which the password
+itself can't be read back, but which can be used to check a password.
 
-Usernames are case-insensitive on lookup, lowercased on write — so
-``"Alice"`` and ``"alice"`` can never both exist.
+The roles are simple: ``admin`` may open every tab. An admin record still keeps
+its ``tabs`` field, so when an admin is turned back into a normal user, the
+earlier tabs come back instead of being wiped. ``["*"]`` is the fixed marker
+for "all tabs".
+
+User names don't care about capital letters when you look them up, and are
+stored in lower case. So ``"Alice"`` and ``"alice"`` can never both exist.
 """
 
 import fcntl
@@ -40,11 +42,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 # ---- Paths -----------------------------------------------------------
 #
-# Same env-var fallback pattern as ``webinterface.BASE_DIR``. We can't
-# import DATA_DIR from there: ``core.auth`` (which webinterface itself
-# imports at module load) will import this file, and pulling
-# webinterface back in here would create a circular import. Computing
-# the path locally keeps the module self-contained.
+# Same way of finding the folder as ``webinterface.BASE_DIR`` (first the
+# environment variable, otherwise the folder of this file). We can't import
+# DATA_DIR from there: ``core.auth`` (which webinterface imports while it
+# loads) imports this file, and importing webinterface back here would make the
+# files import each other. Working out the path here keeps this file
+# independent.
 _BASE_DIR = os.environ.get("SCHOOLBELL_BASE_DIR") or os.path.dirname(
     os.path.dirname(os.path.abspath(__file__))
 )
@@ -52,19 +55,18 @@ DATA_DIR = os.path.join(_BASE_DIR, "data")
 USERS_PATH = os.path.join(DATA_DIR, "users.json")
 
 
-# ---- Constants & validation -----------------------------------------
+# ---- Fixed values and checks -----------------------------------------
 
-# Tab keys come from the ``tab=...`` argument every blueprint passes
-# to render_template (see base.html navigation). When a new tab is
-# added in the UI, append the key here so the validator accepts it.
-# ``"gebruikers"`` is reserved for the user-management page itself
-# (introduced as part of this multi-user feature, see step 4).
+# The tab names come from the ``tab=...`` value that every blueprint passes to
+# render_template (see the menu in base.html). When a new tab is added to the
+# website, add its name here too, so the checks accept it. ``"gebruikers"`` is
+# the user management page itself.
 #
-# ``TAB_ORDER`` mirrors the visual order of the nav-bar in base.html
-# and is used by :func:`first_accessible_tab` to pick a sensible
-# landing page when a non-admin user hits ``/``. ``KNOWN_TABS`` is the
-# unordered set the validators check against; keep both in sync when
-# adding or renaming a tab.
+# ``TAB_ORDER`` follows the order of the menu in base.html.
+# :func:`first_accessible_tab` uses it to choose a sensible start page when a
+# user who is not an admin opens ``/``. ``KNOWN_TABS`` is the same set without
+# an order, which the checks use. Keep both the same when you add or rename a
+# tab.
 TAB_ORDER: tuple = (
     "agenda",
     "roosters",
@@ -76,41 +78,40 @@ TAB_ORDER: tuple = (
 )
 KNOWN_TABS: frozenset = frozenset(TAB_ORDER)
 
-# Roles. ``ADMIN`` gets implicit access to every tab. We keep the
-# string values as module-level constants so that callers don't
-# hard-code "admin"/"gebruiker" everywhere — and so a typo like
-# ``rol == "amdin"`` would fail at import time instead of silently
-# evaluating to False.
+# Roles. ``ADMIN`` may open every tab. We keep the role names in fixed
+# variables, so other code doesn't type "admin" or "gebruiker" by hand
+# everywhere. Then a typo like ``rol == "amdin"`` gives an error straight away,
+# instead of quietly being False.
 ADMIN = "admin"
 GEBRUIKER = "gebruiker"
 KNOWN_ROLES: frozenset = frozenset({ADMIN, GEBRUIKER})
 
-# Allowed username characters: lowercase letters, digits, underscore,
-# hyphen. Length 2..32. Usernames are normalized to lowercase before
-# this regex is applied, so the upper-case alternative isn't needed.
+# Allowed characters in a user name: lower-case letters, digits, underscore and
+# dash. Length 2..32. User names are made lower case before this check, so
+# capital letters don't need to be in the pattern.
 USERNAME_RE = re.compile(r"^[a-z0-9_-]{2,32}$")
 
 MIN_PASSWORD_LEN = 8
 
 
-# ---- File locking ---------------------------------------------------
+# ---- Locking the file --------------------------------------------------
 
 
 @contextmanager
 def _locked_users():
-    """Hold an exclusive lock for read-modify-write of users.json.
+    """Keep users.json locked while you read, change and save it.
 
-    Mirrors ``webinterface.locked_json`` and ``settings_store.locked``:
-    a sidecar ``users.json.lock`` file is locked via
-    ``fcntl.flock(LOCK_EX)`` for the duration of the with-block. We
-    yield ``(data, save)`` so callers can decide whether to persist
-    their changes — not calling ``save()`` leaves the file unchanged
-    on exit, which is useful when validation fails mid-flight.
+    Same idea as ``webinterface.locked_json`` and ``settings_store.locked``: a
+    separate ``users.json.lock`` file next to it is locked with
+    ``fcntl.flock(LOCK_EX)`` (only one holder at a time, everyone else waits)
+    for as long as the with-block runs. You get ``(data, save)``, so you decide
+    whether to save your changes. Not calling ``save()`` leaves the file as it
+    was; handy when a check fails halfway.
 
-    Concurrency model: two write callers serialize through the lock;
-    a third process reading via :func:`load_users` sees either the
-    pre- or post-write state thanks to ``os.replace`` (atomic on a
-    single filesystem).
+    When several programs work at the same time: two that want to write wait
+    for each other at the lock. A third one that only reads (via
+    :func:`load_users`) sees either the old or the new version, never something
+    in between, because ``os.replace`` puts the new file in place in one step.
     """
     os.makedirs(os.path.dirname(USERS_PATH), exist_ok=True)
     lock_path = USERS_PATH + ".lock"
@@ -120,6 +121,7 @@ def _locked_users():
         data = _read()
 
         def save(new_data: dict) -> None:
+            """Save ``new_data`` to users.json (only inside the with-block)."""
             _write(new_data)
 
         yield data, save
@@ -133,10 +135,9 @@ def _locked_users():
 def _read() -> dict:
     """Read users.json. Returns ``{}`` when the file is missing.
 
-    A missing file is the expected fresh-install state: the migration
-    in webinterface populates it from the env-var admin on first
-    request. So we treat FileNotFoundError as a normal empty store
-    rather than an error.
+    A missing file is normal on a fresh install: webinterface fills it with the
+    admin from the environment variables on the first request. So a missing
+    file counts as an empty user list, not as an error.
     """
     try:
         with open(USERS_PATH, "r", encoding="utf-8") as f:
@@ -146,12 +147,12 @@ def _read() -> dict:
 
 
 def _write(data: dict) -> None:
-    """Atomically replace users.json with ``data``.
+    """Replace users.json with ``data``, all at once.
 
-    Writes to a temp file in the same directory, ``fsync`` for
-    durability, then ``os.replace`` to swap in. The replace is atomic
-    on a single filesystem, so on a crash you'll see either the old
-    file or the complete new one — never a half-written JSON.
+    Writes a temporary file in the same folder, uses ``fsync`` to make sure it
+    is really on the disk, and then puts it in place with ``os.replace``. That
+    last step happens in one go, so after a crash you see either the old file
+    or the complete new one, never half a file.
     """
     os.makedirs(os.path.dirname(USERS_PATH), exist_ok=True)
     tmp = USERS_PATH + ".tmp"
@@ -162,44 +163,43 @@ def _write(data: dict) -> None:
     os.replace(tmp, USERS_PATH)
 
 
-# ---- Public read API ------------------------------------------------
+# ---- Reading users ---------------------------------------------------
 
 
 def load_users() -> dict:
-    """Return the full users mapping. Read-only convenience helper.
+    """Return all users as one dict.
 
-    Callers that only need to check membership or iterate over names
-    should prefer this over :func:`get_user` to avoid one disk read
-    per lookup.
+    Only reads. If you need to check several names, or go through all names,
+    use this instead of calling :func:`get_user` many times, which reads the
+    disk every time.
     """
     return _read()
 
 
 def get_user(username: str) -> Optional[dict]:
-    """Return the user record for ``username``, or None if missing.
+    """Return the record of ``username``, or None if there is no such user.
 
-    Lookup is case-insensitive (storage is lowercase): ``get_user("Alice")``
-    and ``get_user("alice")`` return the same record.
+    Capital letters don't matter (names are stored in lower case):
+    ``get_user("Alice")`` and ``get_user("alice")`` return the same record.
     """
     return _read().get(username.strip().lower())
 
 
 def is_admin(user: dict) -> bool:
-    """True if the given user record has the admin role.
+    """True if this user record has the admin role.
 
-    Defensive against missing/malformed records: a dict without a
-    ``rol`` field returns False rather than crashing.
+    Safe with missing or broken records: a dict without a ``rol`` field gives
+    False instead of an error.
     """
     return user.get("rol") == ADMIN
 
 
 def user_can_access(user: dict, tab: str) -> bool:
-    """True if ``user`` may see/edit the tab with key ``tab``.
+    """True if ``user`` may see and change the tab called ``tab``.
 
-    Admin role grants every tab implicitly. Regular users grant
-    access only to tabs explicitly listed. The ``"*"`` marker is a
-    shortcut for "all tabs" — present on admin records, never used on
-    regular-user records (the write helpers normalize this).
+    The admin role may open every tab. Normal users may only open the tabs in
+    their list. ``"*"`` is short for "all tabs": admins have it, normal users
+    never do (the save functions take care of that).
     """
     if is_admin(user):
         return True
@@ -208,15 +208,14 @@ def user_can_access(user: dict, tab: str) -> bool:
 
 
 def first_accessible_tab(tabs: list) -> Optional[str]:
-    """Return the first tab in nav order the user is allowed to see.
+    """Return the first tab, in menu order, that the user may see.
 
-    Used to give a non-admin user a sensible landing page after
-    login. An admin (``tabs == ["*"]``) lands on the first tab in
-    :data:`TAB_ORDER`. A regular user with, say, ``["geluiden"]``
-    lands on Geluiden. A user without any accessible tab — which
-    shouldn't happen unless an admin set up a broken record —
-    returns ``None``, and the caller decides what to do (typically
-    log them out).
+    Used to give a user who is not an admin a sensible start page after logging
+    in. An admin (``tabs == ["*"]``) starts on the first tab in
+    :data:`TAB_ORDER`. A normal user with, say, ``["geluiden"]`` starts on
+    Geluiden. A user without any tab (which shouldn't happen, unless an admin
+    made a broken record) gets ``None``, and the caller decides what to do
+    (usually log them out).
     """
     if "*" in tabs:
         return TAB_ORDER[0]
@@ -227,25 +226,24 @@ def first_accessible_tab(tabs: list) -> Optional[str]:
 
 
 def admin_count() -> int:
-    """Number of admin accounts currently in the store.
+    """Number of admin accounts in the user list.
 
-    Used by :func:`update_user` and :func:`delete_user` to refuse the
-    "last admin removal" case. Without that safety net you could lock
-    yourself out of the management UI permanently.
+    :func:`update_user` and :func:`delete_user` use it to refuse removing the
+    last admin. Without that safety net you could lock yourself out of the user
+    management page for good.
     """
     return sum(1 for u in _read().values() if u.get("rol") == ADMIN)
 
 
 def verify_user(username: str, password: str) -> Optional[dict]:
-    """Return the user record on success, None on failure.
+    """Return the user record when the password is right, otherwise None.
 
-    A non-None return guarantees that ``password`` matched the stored
-    hash. Callers can rely on this for populating the session — no
-    further check needed.
+    When the result is not None, ``password`` matched the stored hash, so the
+    caller can fill the session with it without checking again.
 
-    Note: both branches of "user missing" and "password wrong" return
-    None without distinguishing between them. This is intentional: a
-    login form should not leak which usernames exist.
+    Note: "user does not exist" and "wrong password" both give None, without
+    saying which one it was. That is on purpose: a login page should not tell
+    strangers which user names exist.
     """
     user = get_user(username)
     if user is None:
@@ -255,7 +253,7 @@ def verify_user(username: str, password: str) -> Optional[dict]:
     return user
 
 
-# ---- Validation -----------------------------------------------------
+# ---- Checks ------------------------------------------------------------
 
 
 def _validate(
@@ -265,11 +263,11 @@ def _validate(
     rol: str,
     tabs: list,
 ) -> None:
-    """Raise ValueError if any field fails the rules.
+    """Raise ValueError if any field breaks the rules.
 
     Called from :func:`create_user` and :func:`update_user`. Pass
-    ``password=None`` to skip the password check (used when only
-    role or tabs are being updated).
+    ``password=None`` to skip the password check (used when only the role or
+    tabs change).
     """
     if not USERNAME_RE.match(username):
         raise ValueError(
@@ -287,7 +285,7 @@ def _validate(
             raise ValueError(f"Onbekende tab: {t!r}")
 
 
-# ---- Public write API -----------------------------------------------
+# ---- Adding, changing and removing users -------------------------------
 
 
 def create_user(
@@ -295,10 +293,9 @@ def create_user(
 ) -> None:
     """Add a new user.
 
-    Raises ValueError on validation failure or duplicate username.
-    Admins always get ``tabs=["*"]`` regardless of what the caller
-    passed, so the persisted record is consistent with how
-    :func:`is_admin` and :func:`user_can_access` read it back.
+    Raises ValueError when a check fails or the user name already exists.
+    Admins always get ``tabs=["*"]``, whatever the caller passed, so the saved
+    record matches how :func:`is_admin` and :func:`user_can_access` read it.
     """
     username = username.strip().lower()
     _validate(username, password=password, rol=rol, tabs=tabs)
@@ -321,15 +318,14 @@ def update_user(
     rol: Optional[str] = None,
     tabs: Optional[list] = None,
 ) -> None:
-    """Update one or more fields of an existing user.
+    """Change one or more fields of an existing user.
 
-    Any combination of ``password``/``rol``/``tabs`` is allowed;
-    fields left at ``None`` are kept untouched. Raises ValueError when:
-
+    Any mix of ``password``, ``rol`` and ``tabs`` is allowed; fields left at
+    ``None`` stay as they are. Raises ValueError when:
     - the user doesn't exist,
-    - any new value fails validation,
-    - the change would demote the last remaining admin (which would
-      leave the user-management UI inaccessible to everyone).
+    - a new value fails a check,
+    - the change would turn the last admin into a normal user (then nobody
+      could open the user management page any more).
     """
     username = username.strip().lower()
     with _locked_users() as (data, save):
@@ -341,10 +337,9 @@ def update_user(
         _validate(
             username, password=password, rol=new_rol, tabs=new_tabs
         )
-        # Last-admin protection: refuse the demotion only when the
-        # current record IS admin AND the new role isn't admin AND
-        # no other admin exists. Counting inside the lock means we
-        # can't race against a concurrent delete.
+        # Protect the last admin: refuse only when this user IS an admin now,
+        # the new role is NOT admin, and there is no other admin. We count
+        # inside the lock, so a delete at the same moment can't get in between.
         if current["rol"] == ADMIN and new_rol != ADMIN:
             other_admins = sum(
                 1
@@ -365,44 +360,42 @@ def update_user(
 def bootstrap_from_env(
     admin_user: Optional[str], admin_hash: Optional[str]
 ) -> None:
-    """Seed users.json from the legacy env-var admin, once.
+    """Create the first user from the old environment variables, once.
 
-    Pre-multi-user installs only had ``SCHOOLBELL_WEB_USER`` and
-    ``SCHOOLBELL_WEB_PWHASH`` in ``/etc/schoolbell/web.env``. After the
-    multi-user feature lands, the canonical source of truth is
-    ``users.json``. This helper bridges the two: on every app start it
-    checks whether the store is empty and, if so, inserts a single
-    admin record built from the env values.
+    Older installs (from before there could be more users) only had
+    ``SCHOOLBELL_WEB_USER`` and ``SCHOOLBELL_WEB_PWHASH`` in
+    ``/etc/schoolbell/web.env``. Now ``users.json`` is the one place where
+    users are stored. This function connects the two: every time the app
+    starts, it checks whether the user list is empty and, if so, adds one admin
+    made from those values.
 
-    Idempotent (running it twice has the same effect as running it
-    once). Once ``users.json`` contains any user, subsequent
-    calls do nothing — even if the env vars change. From that point
-    the admin can rename themselves, change their password, or add
-    more users through the UI without ever touching ``web.env``
-    again.
+    Safe to run many times (running it twice has the same effect as once). As
+    soon as ``users.json`` has any user, it does nothing, even if the
+    environment variables change. From then on the admin can rename themselves,
+    change their password, or add users on the website, without ever touching
+    ``web.env`` again.
 
     Notes:
-
-    - The password ``hash`` is inserted verbatim; we never see the
-      plaintext (and it might not exist in the env anyway — only the
-      daemon's env file keeps it for HTTP Basic Auth).
-    - If either argument is empty, this is a no-op. A fresh install
-      without env vars set just shows the login page failing until
-      someone seeds an admin (matching the old install.sh contract).
-    - A malformed username silently bails out rather than crashing
-      the application on startup; a misconfigured env shouldn't take
-      the whole web app down.
+    - The password ``hash`` is copied as it is; we never see the password
+      itself (and it may not even be in the environment: only the daemon's
+      environment file keeps it, for HTTP Basic Auth).
+    - If either value is empty, nothing happens. A fresh install without these
+      variables just shows a login page where nobody can log in yet, until
+      someone adds an admin (as install.sh always did).
+    - A user name that breaks the rules is quietly skipped instead of crashing
+      the app at start: a mistake in the environment file shouldn't take the
+      whole website down.
     """
     if not admin_user or not admin_hash:
         return
-    # Fast path: skip the lock when the file already has data. This
-    # runs on every request via the before_request hook, so the
-    # absence of a lock here saves a syscall per request.
+    # Quick check first: skip the lock when the file already has users. This
+    # runs on every request (via before_request), so skipping the lock here
+    # saves work on every request.
     if _read():
         return
     with _locked_users() as (data, save):
-        # Re-check inside the lock: another worker might have
-        # bootstrapped between our fast-path read and the lock.
+        # Check again inside the lock: another worker might have created the
+        # first user between our quick check and getting the lock.
         if data:
             return
         username = admin_user.strip().lower()
@@ -418,11 +411,11 @@ def bootstrap_from_env(
 
 
 def delete_user(username: str) -> None:
-    """Remove a user from the store.
+    """Remove a user from the list.
 
-    Idempotent: deleting a non-existent username is a no-op rather
-    than an error. Raises ValueError when the deletion would remove
-    the last admin — see :func:`update_user` for the same protection.
+    Deleting a user name that doesn't exist does nothing (no error). Raises
+    ValueError when it would remove the last admin; see :func:`update_user` for
+    the same protection.
     """
     username = username.strip().lower()
     with _locked_users() as (data, save):

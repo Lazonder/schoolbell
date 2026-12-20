@@ -1,19 +1,20 @@
-"""Internationalization helpers.
+"""Helpers for the languages of the web pages.
 
-Flask-Babel needs to know which language to use for each incoming
-request. This file holds:
+("i18n" is short for internationalization: i, then 18 letters, then n.)
 
-  - SUPPORTED_LOCALES — the list of language codes the app ships
-    translations for.
-  - DEFAULT_LOCALE   — what to fall back to when nothing matches
-    (Dutch, the original language of the app).
-  - select_locale()  — the callback Flask-Babel calls per request.
-    It looks at Settings.taal first. If that says "auto", it asks
-    the browser via the Accept-Language header.
+Flask-Babel needs to know which language to use for each request. This file
+holds:
 
-The actual ``Babel`` instance is built in ``webinterface.py`` next
-to the Flask app it attaches to. Keeping the selector and the
-locale list here lets tests import them without dragging in Flask.
+- SUPPORTED_LOCALES: the language codes we have translations for.
+- DEFAULT_LOCALE: the language to use when nothing matches (Dutch, the original
+  language of the app).
+- select_locale(): the function Flask-Babel calls for every request. It looks
+  at Settings.taal first. If that says "auto", it asks the browser via the
+  Accept-Language header (the languages the browser prefers).
+
+The ``Babel`` object itself is made in ``webinterface.py``, next to the Flask
+app. Keeping the language choice and the list here lets the tests import them
+without loading Flask.
 """
 
 from flask import request
@@ -35,19 +36,18 @@ DEFAULT_LOCALE = "nl"
 
 
 def select_locale() -> str:
-    """Decide which locale Flask-Babel should use for this request.
+    """Decide which language Flask-Babel should use for this request.
 
-    Priority order:
-      1. Settings.taal is one of the supported locales: use it.
-      2. Settings.taal is "auto": ask the browser via
-         Accept-Language and pick the best supported match.
-      3. Anything else (corrupt config, unknown value): fall back
-         to DEFAULT_LOCALE.
+    In this order:
+    1. Settings.taal is one of our languages: use it.
+    2. Settings.taal is "auto": ask the browser via Accept-Language and pick
+       the best language we have.
+    3. Anything else (broken settings file, unknown value): use DEFAULT_LOCALE.
 
-    Reading Settings on every request is cheap (load_json hits a
-    small JSON file) and keeps this function stateless. If we ever
-    care about the I/O cost we can cache the value here for a few
-    seconds instead of re-reading the file every time.
+    Reading the settings for every request is cheap (one small JSON file), and
+    this way the function doesn't need to remember anything between requests.
+    If the disk work ever becomes a problem, we could keep the value in memory
+    for a few seconds instead of reading the file every time.
     """
     try:
         taal = Settings.load().taal

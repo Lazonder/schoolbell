@@ -1,4 +1,22 @@
 #!/usr/bin/env python3
+"""Health check: a small script that tests a running schoolbell from the outside.
+
+It logs in, opens a few pages, calls the two APIs (web addresses meant for
+programs, not for people) and, if you want, uploads and deletes a test sound.
+It stops at the first problem with exit code 1.
+
+Settings, via environment variables:
+
+    SCHOOLBELL_BASE           address of the web app (default https://127.0.0.1:5000)
+    SCHOOLBELL_WEB_USER       user name of an admin (default admin)
+    SCHOOLBELL_WEB_PASS       that admin's password (required)
+    SCHOOLBELL_HEALTH_UPLOAD  set to 1 to also test uploading a sound
+
+Example:
+
+    SCHOOLBELL_WEB_PASS=... python3 health_check.py
+"""
+
 import os, re, sys
 import requests
 import urllib3
@@ -7,12 +25,12 @@ from requests.auth import HTTPBasicAuth
 
 # === Config ===
 BASE_URL = os.getenv("SCHOOLBELL_BASE", "https://127.0.0.1:5000")
-VERIFY_TLS = False  # self-signed? set to False; otherwise True
+VERIFY_TLS = False  # False for a self-made (self-signed) certificate; True for a real one
 ADMIN_USER = os.getenv("SCHOOLBELL_WEB_USER", "admin")
-ADMIN_PASS = os.getenv("SCHOOLBELL_WEB_PASS", None)  # or use hash in web, but plain here
-DO_UPLOAD_TEST = os.getenv("SCHOOLBELL_HEALTH_UPLOAD", "0") == "1"  # set to 1 to test upload
-TEST_FILENAME = "healthcheck_test_tone.mp3"  # extension must be allowed
-TEST_FILE_BYTES = b"ID3" + b"\x00" * 256  # tiny 'mp3'-like file
+ADMIN_PASS = os.getenv("SCHOOLBELL_WEB_PASS", None)  # plain password (the app only stores a hash)
+DO_UPLOAD_TEST = os.getenv("SCHOOLBELL_HEALTH_UPLOAD", "0") == "1"  # 1 = also test uploading
+TEST_FILENAME = "healthcheck_test_tone.mp3"  # the extension (.mp3) must be allowed in Voorkeuren
+TEST_FILE_BYTES = b"ID3" + b"\x00" * 256  # tiny file that looks a bit like an mp3
 
 sess = requests.Session()
 sess.verify = VERIFY_TLS
@@ -27,10 +45,12 @@ def ok(msg):
     print(f"[ OK ] {msg}")
 
 def get_csrf_from_meta(html: str) -> str:
-    """Find and return the CSRF security token embedded in an HTML page.
+    """Find the CSRF token in an HTML page and return it.
 
-    The token is stored in a ``<meta name="csrf-token">`` tag. Returns
-    an empty string if the tag is not found.
+    CSRF stands for Cross-Site Request Forgery: another website secretly
+    sending a form to our site. The token proves that a form came from our own
+    page. It is in a ``<meta name="csrf-token">`` tag. Returns an empty string
+    if the tag is not found.
     """
     m = re.search(r'<meta[^>]+name=["\']csrf-token["\'][^>]+content=["\']([^"\']+)["\']', html, re.I)
     return m.group(1) if m else ""
@@ -41,14 +61,14 @@ def login():
     First fetches the login page to get a fresh CSRF token, then
     submits the login form. Calls ``fail()`` if either step goes wrong.
     """
-    # 1) GET /login → CSRF
+    # 1) GET /login (read the page) to get a CSRF token
     r = sess.get(f"{BASE_URL}/login", timeout=10)
     if r.status_code != 200:
         fail(f"Login page unreachable: {r.status_code}")
     csrf = get_csrf_from_meta(r.text)
     if not csrf:
         fail("CSRF token not found on login page.")
-    # 2) POST /login
+    # 2) POST /login (send the login form)
     data = {
         "_csrf": csrf,
         "username": ADMIN_USER,
@@ -73,7 +93,7 @@ def check_page(path: str, must_contain: str | None = None):
     ok(f"Page {path} loads")
 
 def check_api_settings():
-    """Check that the /api/settings endpoint responds and has the expected keys."""
+    """Check that /api/settings answers and has the expected keys."""
     r = sess.get(f"{BASE_URL}/api/settings", timeout=10)
     if r.status_code != 200:
         fail(f"/api/settings → {r.status_code}")
@@ -85,11 +105,12 @@ def check_api_settings():
     ok("API /api/settings works")
 
 def check_api_effectief_rooster():
-    """Check that the schedule API endpoint responds correctly.
+    """Check that the schedule address for the daemon (/api/effectief-rooster)
+    answers correctly.
 
-    Uses HTTP Basic Auth (username + password in the request header)
-    instead of a session cookie, because that is how the daemon calls it.
-    A 200 (schedule found) or 204 (no schedule today) are both OK.
+    It uses HTTP Basic Auth (user name and password sent with every request)
+    instead of a session cookie, because that is how the daemon calls it. 200
+    (schedule found) and 204 (no schedule today) are both OK.
     """
     # Basic Auth — same admin credentials
     r = requests.get(
@@ -113,13 +134,13 @@ def get_csrf_from_page(path: str) -> str:
     return csrf
 
 def upload_and_delete():
-    """Test the upload and delete workflow end-to-end.
+    """Test uploading and deleting a sound, from start to finish.
 
-    Uploads a tiny fake MP3 file to /geluiden/upload and then
-    immediately deletes it again via /geluiden/delete. Verifies that
-    both actions succeed. Only runs when ``DO_UPLOAD_TEST`` is set to 1.
+    Uploads a tiny fake MP3 file to /geluiden/upload and then deletes it again
+    right away via /geluiden/delete, and checks that both work. Only runs when
+    ``DO_UPLOAD_TEST`` is set to 1.
     """
-    # Get accept extensions & CSRF via the page
+    # Read the allowed extensions and the CSRF token from the page
     csrf = get_csrf_from_page("/geluiden")
 
     files = {
@@ -150,7 +171,8 @@ def main():
     any check fails (via ``fail()``), or prints a success message when
     everything passes.
     """
-    # Basic sanity: base page must redirect to login when not signed in
+    # Basic check: the start page must send a visitor who is not logged in to
+    # the login page
     r = sess.get(f"{BASE_URL}/", timeout=10, allow_redirects=False)
     if r.status_code not in (301, 302, 303):
         fail(f"Expected root redirect to /login, got {r.status_code}")
@@ -158,7 +180,7 @@ def main():
 
     login()
 
-    # UI pages
+    # Pages
     check_page("/geluiden", "Geluiden")
     check_page("/roosters", "Roosters")
     check_page("/logs", "Logboek")

@@ -1,18 +1,18 @@
-"""Blueprint for the 'Geluiden' page.
+"""Blueprint for the 'Geluiden' (sounds) page.
 
-A Blueprint is a Flask object that lets you group routes together
-in a separate file. The lines below define five URLs that all deal
-with audio files: viewing the list, uploading a new sound, playing
-one as a test, deleting one, and serving the file itself for the
-HTML <audio> tag.
+A Blueprint is a Flask object that groups related pages (routes: functions that
+each handle one web address) in a separate file. The functions below handle six
+web addresses that all deal with sound files: showing the list, uploading a new
+sound, playing one as a test, stopping all sound, deleting a sound, and sending
+the file itself to the HTML <audio> player.
 
 The main app (in ``webinterface.py``) imports this file and calls
-``app.register_blueprint(geluiden_bp)`` to plug it in. After that,
-Flask treats these routes the same as any other. The only difference
-is that ``url_for`` needs the blueprint name as a prefix:
+``app.register_blueprint(geluiden_bp)`` to add it. After that, Flask treats
+these pages like any other. The only difference is that ``url_for`` needs the
+blueprint name in front:
 
     url_for("geluiden.geluiden")          # the page itself
-    url_for("geluiden.serve_audio", ...)  # an MP3 download
+    url_for("geluiden.serve_audio", ...)  # download a sound file
 """
 
 import os
@@ -28,10 +28,8 @@ from flask import (
 )
 from flask_babel import gettext as _
 
-# Importing the parent module gives us access to constants and
-# helpers that have not yet been split out (AUDIO_DIR, ensure_dirs,
-# list_audio, log_event, ...). When more phases of issue #28 land,
-# many of these moves will tidy up these imports.
+# Importing the main file (webinterface) gives us the settings and helpers that
+# still live there (AUDIO_DIR, ensure_dirs, list_audio, log_event, ...).
 import webinterface as wi
 from core.audio_files import (
     _play_via_pygame,
@@ -44,22 +42,22 @@ from core.rooster import default_roosters_obj
 from settings_store import Settings
 
 
-# A Blueprint is a Python object that collects routes until they
-# are registered on the real app. The first argument ("geluiden")
-# becomes part of the endpoint name used by url_for().
+# A Blueprint collects pages until they are registered on the real app. The
+# first value ("geluiden") becomes the first part of the names that url_for()
+# uses.
 geluiden_bp = Blueprint("geluiden", __name__)
 
 
 @geluiden_bp.route("/audio/<path:filename>")
 @wi.tab_required("geluiden")
 def serve_audio(filename):
-    """Send the requested audio file from AUDIO_DIR back to the browser.
+    """Send the requested sound file from AUDIO_DIR to the browser.
 
-    Used by the <audio> player on the geluiden page. The login
-    check keeps the files inside the school's network. Anonymous
-    visitors can't download arbitrary mp3s out of the system.
-    ``send_from_directory`` blocks any path tricks like '../../etc'
-    so the filename can come straight from the URL.
+    Used by the <audio> player on the Geluiden page. Because a login is needed,
+    the files stay inside the school: visitors who are not logged in can't
+    download sound files. ``send_from_directory`` blocks path tricks like
+    '../../etc' ("..": one folder up), so the file name can come straight from
+    the web address.
     """
     wi.ensure_dirs()
     return send_from_directory(wi.AUDIO_DIR, filename)
@@ -77,7 +75,7 @@ def geluiden():
     wi.ensure_dirs()
     files = wi.list_audio()
 
-    # Read settings for accept/hint
+    # Read the settings for the allowed extensions and the hints in the form
     s = Settings.load()
     allowed_exts = [e.lower() for e in s.allowed_extensions]
     accept_attr = ",".join(allowed_exts)
@@ -119,7 +117,7 @@ def geluiden_upload():
         flash(_("Geen bestand geselecteerd."))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Extension + validation
+    # Extension and name checks
     ext = os.path.splitext(f.filename)[1].lower()
     if ext not in allowed_exts:
         flash(_("Alleen bestanden met deze extensies zijn toegestaan: %(exts)s.", exts=", ".join(allowed_exts)))
@@ -130,10 +128,10 @@ def geluiden_upload():
         flash(_("Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Double-check: safe_audio_filename already constrained the stem,
-    # but safe_audio_path also pins the result inside AUDIO_DIR via
-    # realpath. That makes path traversal impossible even if the
-    # validation rules above ever loosen.
+    # Double check: safe_audio_filename already limited the name, and
+    # safe_audio_path also makes sure (via realpath) that the result really
+    # stays inside AUDIO_DIR. So nobody can reach a file outside that folder
+    # ("path traversal"), even if the checks above ever become less strict.
     dest = safe_audio_path(filename, wi.AUDIO_DIR)
     if dest is None:
         flash(_("Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."))
@@ -143,12 +141,12 @@ def geluiden_upload():
         flash(_("Er bestaat al een audiobestand met deze naam. Kies een andere naam."))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Quick pre-check
+    # Quick check first (the size the browser reports)
     if request.content_length and request.content_length > max_bytes + 64 * 1024:
         flash(_("Bestand is groter dan de ingestelde limiet van %(mb)s MB.", mb=s.max_file_size_mb))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Precise check
+    # Exact check (the real size of the saved file)
     try:
         f.stream.seek(0, os.SEEK_END)
         size = f.stream.tell()
@@ -168,19 +166,19 @@ def geluiden_upload():
         flash(_("Kon bestand niet opslaan: %(err)s", err=e))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Pre-flight: try to actually load the file via pygame, the same
-    # library the daemon uses to play it. If pygame can't decode it
-    # (corrupt MP3, wrong-format renamed-to-mp3, 0-byte file with the
-    # right extension), we delete the bad upload and tell the user
-    # immediately. This is better than letting it sit in the audio
-    # dir until the bell tries to ring at 8:30 and the daemon logs
-    # 'File not found' or a decoder error to events.jsonl.
+    # Check before we accept it: try to load the file with pygame, the same
+    # library the daemon (the background program that rings the bells) uses to
+    # play it. If pygame can't read it (a broken MP3, another format renamed to
+    # .mp3, an empty file with the right extension), we delete the bad upload
+    # and tell the user right away. That is better than leaving it in the audio
+    # folder until the bell tries to ring at 8:30 and the daemon writes 'File
+    # not found' or a read error to events.jsonl.
     ok, msg = _validate_audio_file(dest)
     if not ok:
         try:
             os.remove(dest)
         except OSError:
-            pass  # if cleanup fails, the user can delete via the UI
+            pass  # if removing it fails, the user can delete it on the page
         wi.log_event("ui", {
             "action": "upload_audio_rejected",
             "filename": filename,
@@ -203,17 +201,16 @@ def geluiden_upload():
 @geluiden_bp.route("/geluiden/play", methods=["POST"])
 @wi.tab_required("geluiden")
 def geluiden_play():
-    """Trigger immediate playback through the school's speakers.
+    """Play a sound right away through the school's speakers.
 
-    Logs the action so there's an audit trail. If someone abuses
-    the button you can see who and when in the Logboek.
+    The action is written to the log, so you can see in the Logboek who pressed
+    the button and when, in case someone misuses it.
     """
     wi.ensure_dirs()
     name = (request.form.get("filename") or "").strip()
-    # safe_audio_path validates the name against the audio-filename
-    # allow-list AND confirms the resolved path stays inside
-    # AUDIO_DIR. Anything else is rejected before we ever touch
-    # the filesystem.
+    # safe_audio_path checks the name against the allowed pattern for sound
+    # file names AND makes sure the real path stays inside AUDIO_DIR. Anything
+    # else is refused before we touch the disk.
     path = safe_audio_path(name, wi.AUDIO_DIR)
     if path is None or not os.path.isfile(path):
         flash(_("Bestand niet gevonden."))
@@ -225,9 +222,9 @@ def geluiden_play():
         wi.log_event("ui", {"action": "test_bell", "filename": name})
         flash(_("Test gestart: %(name)s", name=name))
     except Exception as e:
-        # Common failure modes here: ALSA can't open the device
-        # (audio config wrong), or the file isn't a format pygame
-        # can decode. Surface the error so the admin can debug.
+        # Common causes of a failure here: ALSA (the Linux sound system) can't
+        # open the sound card (wrong sound settings), or pygame can't read the
+        # file's format. Show the error, so the admin can find the cause.
         wi.log_event("ui", {"action": "test_bell_error", "filename": name, "error": str(e)})
         flash(_("Afspelen mislukt: %(err)s", err=e))
     return redirect(url_for("geluiden.geluiden"))
@@ -236,14 +233,14 @@ def geluiden_play():
 @geluiden_bp.route("/geluiden/stop", methods=["POST"])
 @wi.tab_required("geluiden")
 def geluiden_stop():
-    """Stop whatever audio is currently playing, everywhere.
+    """Stop all sound that is playing now, everywhere.
 
-    Touches the shared stop flag. The web worker that started a test
-    sound notices within ~0.2 s (watcher thread); the daemon notices
-    a playing scheduled bell within ~1 s (its run_pending loop). If
-    nothing is playing the flag is simply ignored by everyone — the
-    button is safe to mash. Logged so the Logboek shows who cut off
-    a bell mid-ring.
+    Touches the shared stop flag. The web app that started a test sound notices
+    within about 0.2 s (its watcher thread); the daemon notices a planned bell
+    that is playing within about 1 s (its run_pending loop). If nothing is
+    playing, everyone ignores the flag, so pressing the button many times does
+    no harm. The action is logged, so the Logboek shows who stopped a bell
+    halfway.
     """
     request_stop(wi.STOP_FLAG_PATH)
     wi.log_event("ui", {"action": "stop_playback"})
@@ -262,23 +259,23 @@ def geluiden_delete():
     """
     wi.ensure_dirs()
     name = (request.form.get("filename") or "").strip()
-    # Same safety check as in geluiden_play: only accept plain
-    # filenames whose resolved path lives inside AUDIO_DIR.
+    # Same safety check as in geluiden_play: only accept plain file names whose
+    # real path is inside AUDIO_DIR.
     path = safe_audio_path(name, wi.AUDIO_DIR)
     if path is None or not os.path.isfile(path):
         flash(_("Bestand niet gevonden."))
         return redirect(url_for("geluiden.geluiden"))
 
-    # Block-and-warn if the file is still used by any rooster moment.
-    # Without this check, deletion would succeed silently and the
-    # daemon would later log 'File not found' when that bell tried
-    # to ring. The bell wouldn't go off and the user wouldn't know
-    # why. Mirrors the same pattern as delete_rooster.
-    # A moment uses a sound in two ways: as the bell itself ('bestand')
-    # and as the optional warning bell a few minutes earlier
-    # ('warn_bestand'). Both count. An earlier version only checked
-    # 'bestand', so you could delete a warning sound that was still in
-    # use; that warning bell then silently stopped ringing.
+    # Refuse with a warning if any rooster moment still uses the file. Without
+    # this check, the delete would quietly succeed, and the daemon would later
+    # log 'File not found' when that bell tried to ring. The bell wouldn't
+    # ring, and the user wouldn't know why. Same approach as delete_rooster.
+    #
+    # A moment uses a sound in two ways: as the bell itself ('bestand') and as
+    # the optional warning bell a few minutes earlier ('warn_bestand'). Both
+    # count. An earlier version only checked 'bestand', so you could delete a
+    # warning sound that was still in use; that warning bell then quietly
+    # stopped ringing.
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
     used_by = []
     for rooster_naam, momenten in roosters.items():

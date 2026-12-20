@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""
-Fetch and parse Dutch school vacation data from rijksoverheid.nl.
+"""Fetch the Dutch school holidays from rijksoverheid.nl and read them out.
 
-The official source publishes one HTML page per schooljaar, each with
-a table of vacation periods × the three regions (Noord, Midden, Zuid).
-This module turns that HTML into the nested JSON format the
-'Vakanties importeren' button on the Agenda already understands:
+The government website has one HTML page (web page) per school year, each with
+a table: the holidays in the rows, the three regions (Noord, Midden, Zuid) in
+the columns. This file turns that page into the JSON format (JSON: the text
+format of the data files) that the 'Vakanties importeren' button on the Agenda
+page already understands:
 
     {
       "schooljaar": "2025-2026",
@@ -20,22 +20,26 @@ This module turns that HTML into the nested JSON format the
     }
 
 Used by:
-    - the daemon, for the August 1 yearly auto-refresh
-    - a 'Vakanties verversen' button in the agenda UI
-    - this file's own __main__ entry point as a CLI for testing
+- the daemon (the background program that rings the bells), for the automatic
+  refresh about once a month
+- the 'Vakanties verversen' button on the Agenda page
+- this file itself, when you run it from the command line (CLI: command-line
+  interface) to test it
 
-Run from the command line for a dry-run:
+Try it from the command line without saving anything (a "dry run"):
+
     python3 vakanties_fetcher.py 2025-2026 --dry-run
 
-Or to actually overwrite data/vakanties.json:
+Or really overwrite data/vakanties.json:
+
     python3 vakanties_fetcher.py 2025-2026 --output data/vakanties.json
 
-Network notes: the parser expects the raw server-side HTML response
-from rijksoverheid.nl (no JavaScript rendering). As of writing this,
-the date tables are server-rendered, so requests.get() is enough.
-If they ever switch to client-side rendering, this module will start
-failing the validation check (no regions parsed) and the daemon will
-log the failure and leave the existing vakanties.json untouched.
+About the network: this code reads the HTML exactly as the server sends it; it
+does not run JavaScript. At the time of writing, the server already puts the
+dates in the HTML, so requests.get() is enough. If the website ever starts
+filling in the tables with JavaScript in the browser, the check in
+validate_result will fail (no regions found). The daemon then writes the
+failure to the log and leaves the existing vakanties.json alone.
 """
 
 from __future__ import annotations
@@ -61,9 +65,9 @@ RIJKSOVERHEID_BASE = (
     "/overzicht-schoolvakanties-per-schooljaar"
 )
 
-# Map Dutch month names (lowercase, exactly as they appear in the HTML)
-# to month numbers. We intentionally use the long names — rijksoverheid
-# spells them out in full ("oktober", not "okt").
+# Dutch month names (in lower case, exactly as on the web page) with their
+# month numbers. We use the long names on purpose: rijksoverheid writes them
+# out in full ("oktober", not "okt").
 DUTCH_MONTHS = {
     "januari": 1, "februari": 2, "maart": 3, "april": 4,
     "mei": 5, "juni": 6, "juli": 7, "augustus": 8,
@@ -72,13 +76,14 @@ DUTCH_MONTHS = {
 
 REGIONS = ("Noord", "Midden", "Zuid")
 
-# t/m may render as 't/m' (after BeautifulSoup decodes &#x2F;), 't.m.' or
-# rarely with NBSP whitespace. This pattern matches all of them.
+# "t/m" (tot en met) can show up as 't/m' (after BeautifulSoup turns &#x2F;
+# into a slash), as 't.m.', or now and then with a special space (NBSP, a
+# non-breaking space). This pattern matches all of them.
 TM_SEPARATOR = re.compile(r"\s+t[./]m\.?\s+", re.IGNORECASE)
 
-# A single date inside a range cell. Year is optional because the left
-# side of '18 oktober t/m 26 oktober 2025' has no year — we fill it in
-# from the right side later.
+# One date inside a cell with a date range. The year is optional, because the
+# left part of '18 oktober t/m 26 oktober 2025' has no year: we take it from
+# the right part later.
 DATE_PATTERN = re.compile(
     r"^\s*(?P<day>\d{1,2})\s+(?P<month>[a-zA-Z]+)(?:\s+(?P<year>\d{4}))?\s*$"
 )
@@ -94,10 +99,11 @@ class Vakantie:
     eind: date
 
     def to_json_obj(self) -> dict:
-        """Convert this vacation period to a plain dict for JSON storage.
+        """Turn this holiday into a plain dict, ready to save as JSON.
 
-        Returns a dict with the vacation name and the start/end dates
-        as ISO strings (``'YYYY-MM-DD'``), ready to be saved to a file.
+        The dict holds the name of the holiday and the start and end date as
+        text in the form ``'YYYY-MM-DD'`` (the ISO date format: year, month,
+        day).
         """
         return {
             "naam": self.naam,
@@ -113,9 +119,9 @@ class VakantiesResult:
     by_region: dict[str, list[Vakantie]] = field(default_factory=dict)
 
     def to_schooljaar_block(self, fetched_at: str) -> dict:
-        """Serialize (turn into a plain dict, ready for JSON) this
-        single year as a sub-object inside the combined multi-year
-        payload (see combined_payload below)."""
+        """Turn this one school year into a plain dict (ready for JSON), as one
+        part of the file with all years together (see combined_payload below).
+        """
         return {
             "fetched_at": fetched_at,
             "regios": {
@@ -125,29 +131,29 @@ class VakantiesResult:
         }
 
 
-# -- Multi-year combined payload ----------------------------------------------
+# -- All school years in one file
+# ----------------------------------------------
 #
-# The on-disk format for data/vakanties.json holds multiple schooljaren in
-# one file:
+# On disk, data/vakanties.json holds several school years in one file:
 #
-#   {
-#     "_source": "rijksoverheid.nl",
-#     "_fetched_at": "<ISO timestamp of last refresh attempt>",
-#     "schooljaren": {
-#       "2025-2026": { "fetched_at": "...", "regios": {Noord: [...], ...} },
-#       "2026-2027": { ... },
-#       ...
+#     {
+#       "_source": "rijksoverheid.nl",
+#       "_fetched_at": "<time stamp of the last refresh attempt>",
+#       "schooljaren": {
+#         "2025-2026": { "fetched_at": "...", "regios": {Noord: [...], ...} },
+#         "2026-2027": { ... },
+#         ...
+#       }
 #     }
-#   }
 #
-# Why a single file with all years instead of one file per year:
-#   - One atomic write.
-#   - The agenda's import button can apply ALL future years in one click.
-#   - The Voorkeuren status panel can list 'opgeslagen schooljaren' from
-#     a single source of truth.
+# Why one file with all years, and not one file per year:
+# - It is saved in one go: either everything is saved, or nothing.
+# - The import button on the Agenda page can use ALL future years in one click.
+# - The status box on the Voorkeuren page can list the saved school years from
+#   one place.
 #
-# An older single-schooljaar payload (from when the fetcher only handled
-# one year) is automatically lifted into this shape — see migrate_legacy_format.
+# An older file with only one school year (from when the fetcher handled one
+# year) is changed into this form automatically; see migrate_legacy_format.
 
 
 def combined_payload(
@@ -156,17 +162,18 @@ def combined_payload(
     previous: Optional[dict] = None,
     fetched_at: Optional[str] = None,
 ) -> dict:
-    """Build the multi-year on-disk payload.
+    """Build the content of the file with all school years.
 
-    `successes`: schooljaar -> freshly-parsed VakantiesResult.
-    `previous`:  the existing data/vakanties.json contents, if any.
-                 School years present in `previous` but not in `successes`
-                 are preserved in the output — that's what makes a
-                 partial fetch failure non-destructive (e.g. if 4 of 5
-                 schooljaren refreshed cleanly and 1 returned 404, the
-                 unhealthy year keeps its previously-good data instead
-                 of being dropped).
-    `fetched_at`: ISO timestamp; defaults to now-UTC.
+    `successes`: school year -> the newly fetched VakantiesResult.
+    `previous`: what data/vakanties.json held before, if anything.
+
+    School years that are in `previous` but not in `successes` are kept. So a
+    refresh that partly fails does no damage: if 4 of the 5 school years were
+    fetched fine and 1 gave error 404 (page not found), that one year keeps its
+    earlier, good data instead of disappearing.
+
+    `fetched_at`: time stamp; by default the current time in UTC (world time,
+    without a time zone).
     """
     if fetched_at is None:
         fetched_at = datetime.now(timezone.utc).isoformat()
@@ -189,22 +196,24 @@ def combined_payload(
 
 
 def migrate_legacy_format(data: dict) -> dict:
-    """Lift an older single-schooljaar payload to the multi-year shape.
+    """Change an older one-school-year file into the form with several years.
 
-    Old format (pre-multi-year):
+    Old form (before there could be more years):
+
         {"schooljaar": "2025-2026", "regios": {...}, "_fetched_at": "..."}
 
-    New format:
+    New form:
+
         {"schooljaren": {"2025-2026": {"fetched_at": "...", "regios": {...}}}}
 
-    Already-multi-year payloads pass through unchanged.
-    Anything we don't recognize becomes an empty multi-year payload —
-    callers should treat that as 'no data yet'.
+    Data that already has the new form is returned unchanged. Anything we don't
+    recognise becomes an empty file with the new form; the caller should treat
+    that as 'no data yet'.
     """
     if not isinstance(data, dict):
         return {"schooljaren": {}}
     if isinstance(data.get("schooljaren"), dict):
-        return data  # already multi-year
+        return data  # already in the new form
     if "schooljaar" in data and isinstance(data.get("regios"), dict):
         fetched_at = data.get("_fetched_at", "")
         return {
@@ -221,28 +230,28 @@ def migrate_legacy_format(data: dict) -> dict:
 
 
 def schooljaren_to_fetch(today: date, count: int = 5) -> list[str]:
-    """Return the schooljaren to refresh: current + (count-1) ahead.
+    """Return the school years to refresh: the current one plus (count - 1) after
+    it.
 
-    Rijksoverheid publishes ~5 schooljaren ahead, so fetching the
-    current year plus the next four gives us the entire useful
-    horizon. Using more than 5 risks 404s on years rijksoverheid
-    hasn't published yet (which we'd handle as failures, but they'd
-    fill the events log with noise).
+    Rijksoverheid publishes about 5 school years ahead, so the current year
+    plus the next four covers everything that is useful. Asking for more than 5
+    risks error 404 for years that are not published yet. We would handle those
+    as failures, but they would fill the log with noise.
     """
     base = target_schooljaar(today)
     base_start_year = int(base.split("-")[0])
     return [f"{base_start_year + i}-{base_start_year + i + 1}" for i in range(count)]
 
 
-# -- URL / schooljaar helpers --------------------------------------------------
+# -- Web address (URL) and school year helpers -----------------------------
 
 def url_for_schooljaar(schooljaar: str) -> str:
-    """Construct the rijksoverheid URL for a given schooljaar.
+    """Build the web address (URL) of the rijksoverheid page for a school year.
 
-    The URL pattern is predictable — we can build the address directly
-    instead of first scraping the index page to find the link. If
-    rijksoverheid ever changes the slug (the last, readable part of
-    the web address), this breaks loudly (404) and we adjust here.
+    The addresses follow a fixed pattern, so we can build the address directly,
+    instead of first reading an overview page to find the link. If
+    rijksoverheid ever changes the slug (the last, readable part of the web
+    address), this fails clearly (error 404) and we fix it here.
     """
     if not re.match(r"^\d{4}-\d{4}$", schooljaar):
         raise ValueError(f"Invalid schooljaar format: {schooljaar!r}, expected 'YYYY-YYYY'")
@@ -250,12 +259,11 @@ def url_for_schooljaar(schooljaar: str) -> str:
 
 
 def target_schooljaar(today: date) -> str:
-    """Determine which schooljaar 'today' falls into.
+    """Work out which school year 'today' falls in.
 
-    Dutch school years run roughly August–July. From August 1 onwards,
-    the new schooljaar is active; before then we're in the old one.
-    On August 1, this returns the *new* schooljaar — exactly what the
-    daemon's yearly refresh wants to fetch.
+    Dutch school years run from about August to July. From August 1 the new
+    school year counts; before that we are still in the old one. So on August 1
+    this returns the *new* school year.
     """
     if today.month >= 8:
         return f"{today.year}-{today.year + 1}"
@@ -265,10 +273,10 @@ def target_schooljaar(today: date) -> str:
 # -- Date parsing --------------------------------------------------------------
 
 def _parse_dutch_date(s: str, fallback_year: Optional[int] = None) -> date:
-    """Parse a single Dutch date like '18 oktober 2025' or '18 oktober'.
+    """Read one Dutch date like '18 oktober 2025' or '18 oktober'.
 
-    If the year is missing, fallback_year is required. Raises ValueError
-    on anything we can't parse.
+    If the year is missing, fallback_year must be given. Raises ValueError for
+    anything we can't read.
     """
     m = DATE_PATTERN.match(s)
     if not m:
@@ -289,17 +297,17 @@ def _parse_dutch_date(s: str, fallback_year: Optional[int] = None) -> date:
 
 
 def parse_date_range(text: str) -> tuple[date, date]:
-    """Parse a cell like '18 oktober t/m 26 oktober 2025'.
+    """Read a cell like '18 oktober t/m 26 oktober 2025'.
 
-    Year handling:
-      - If only the right side has a year, the left side inherits it.
-        ('18 oktober t/m 26 oktober 2025' -> both in 2025.)
-      - If both sides have years, they're both used as-is.
-        ('20 december 2025 t/m 4 januari 2026' -> Dec 20 2025 and Jan 4 2026.)
-      - If only the left has a year, the right inherits it. (Unlikely
-        but supported for symmetry.)
-      - If neither has a year, ValueError. The caller wouldn't know
-        what to do with that.
+    How the year is found:
+    - Only the right part has a year: the left part gets the same year. ('18
+      oktober t/m 26 oktober 2025' -> both in 2025.)
+    - Both parts have a year: both are used as they are. ('20 december 2025 t/m
+      4 januari 2026' -> Dec 20 2025 and Jan 4 2026.)
+    - Only the left part has a year: the right part gets the same year.
+      (Unlikely, but it works both ways.)
+    - Neither part has a year: ValueError, because the caller would not know
+      what to do with it.
     """
     parts = TM_SEPARATOR.split(text.strip())
     if len(parts) != 2:
@@ -307,20 +315,21 @@ def parse_date_range(text: str) -> tuple[date, date]:
 
     left_raw, right_raw = parts[0].strip(), parts[1].strip()
 
-    # Pre-detect explicit years to decide fallback direction.
+    # First find out which parts have their own year, to decide which part
+    # lends its year to the other.
     left_has_year = bool(re.search(r"\b\d{4}\b", left_raw))
     right_has_year = bool(re.search(r"\b\d{4}\b", right_raw))
 
     if not left_has_year and not right_has_year:
         raise ValueError(f"Date range has no year on either side: {text!r}")
 
-    # Parse whichever side has its own year first (or both); use that
-    # as the fallback for the other side.
+    # Read the part that has its own year first (or both), and use that year
+    # for the other part.
     if right_has_year:
         right_date = _parse_dutch_date(right_raw)
         left_date = _parse_dutch_date(left_raw, fallback_year=right_date.year)
     else:
-        # right has no year, left does
+        # the right part has no year, the left part does
         left_date = _parse_dutch_date(left_raw)
         right_date = _parse_dutch_date(right_raw, fallback_year=left_date.year)
 
@@ -335,31 +344,32 @@ def parse_date_range(text: str) -> tuple[date, date]:
 # -- HTML parsing --------------------------------------------------------------
 
 def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
-    """Extract vacation data from a rijksoverheid schooljaar page.
+    """Read the holidays from a rijksoverheid page for one school year.
 
-    Expects the page structure as observed in 2025-2026:
-      <table>
-        <thead>
-          <tr><th></th><th>Regio Noord</th><th>Regio Midden</th><th>Regio Zuid</th></tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th><p>Herfstvakantie</p></th>
-            <td>11 oktober t/m 19 oktober 2025</td>
-            <td>18 oktober t/m 26 oktober 2025</td>
-            <td>...</td>
-          </tr>
-          ...
-        </tbody>
-      </table>
+    Expects the page layout as seen for 2025-2026:
 
-    The column→region mapping is read from <thead> rather than being
-    hardcoded, so a column reorder on rijksoverheid's side wouldn't
-    silently mis-map regions.
+        <table>
+          <thead>
+            <tr><th></th><th>Regio Noord</th><th>Regio Midden</th><th>Regio Zuid</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th><p>Herfstvakantie</p></th>
+              <td>11 oktober t/m 19 oktober 2025</td>
+              <td>18 oktober t/m 26 oktober 2025</td>
+              <td>...</td>
+            </tr>
+            ...
+          </tbody>
+        </table>
 
-    If the page contains multiple tables (e.g. basisscholen vs
-    voortgezet), we use the first one. That matches the typical school
-    bell use case (basisonderwijs).
+    Which column belongs to which region is read from the <thead> (the header
+    row), not fixed in the code. So if rijksoverheid ever changes the order of
+    the columns, the regions are still read correctly.
+
+    If the page has more than one table (for example one for basisscholen and
+    one for voortgezet onderwijs), we use the first one, the table for
+    basisonderwijs.
     """
     soup = BeautifulSoup(html, "html.parser")
 
@@ -369,7 +379,7 @@ def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
 
     table = tables[0]
 
-    # --- Header row → region column index mapping
+    # --- Header row: which column belongs to which region
     thead = table.find("thead")
     if not thead:
         raise ValueError("First table has no <thead>")
@@ -393,7 +403,7 @@ def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
             f"Got headers: {[c.get_text(' ', strip=True) for c in header_cells]!r}"
         )
 
-    # --- Body rows → vacations per region
+    # --- Other rows: the holidays per region
     tbody = table.find("tbody")
     if not tbody:
         raise ValueError("First table has no <tbody>")
@@ -406,17 +416,17 @@ def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
         cells = row.find_all(["th", "td"])
         if not cells:
             continue
-        # The vacation name is in the first cell (a <th scope="row">
-        # in our example, but we don't insist on the tag — just on
-        # being first).
+        # The name of the holiday is in the first cell (a <th scope="row"> in
+        # our example, but we don't require that tag, only that it comes
+        # first).
         naam = cells[0].get_text(" ", strip=True)
         if not naam:
             continue
 
         for region, col_idx in region_to_col.items():
             if col_idx >= len(cells):
-                # Row has fewer columns than the header — shouldn't
-                # happen, but skip rather than raise.
+                # This row has fewer columns than the header. That shouldn't
+                # happen, but we skip it instead of stopping with an error.
                 continue
             cell_text = cells[col_idx].get_text(" ", strip=True)
             if not cell_text:
@@ -424,9 +434,9 @@ def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
             try:
                 start, eind = parse_date_range(cell_text)
             except ValueError as e:
-                # One bad cell shouldn't kill the whole import. Skip
-                # this entry for this region; validation will catch it
-                # later if too many are missing.
+                # One bad cell shouldn't stop the whole import. Skip this
+                # holiday for this region; validate_result will notice if too
+                # many are missing.
                 print(
                     f"[WARN] Could not parse date for {region}/{naam}: "
                     f"{cell_text!r}: {e}",
@@ -443,20 +453,19 @@ def parse_schooljaar_html(html: str, schooljaar: str) -> VakantiesResult:
 # -- Validation ----------------------------------------------------------------
 
 def validate_result(result: VakantiesResult, expect_schooljaar: Optional[str] = None) -> tuple[bool, str]:
-    """Sanity-check parsed data before persisting it.
+    """Check the data we read before we save it.
 
-    Why this exists: scraping is fragile. If rijksoverheid changes the
-    page layout in a way that breaks parsing (e.g. shuffles columns,
-    drops rows), we'd rather refuse to overwrite a perfectly fine
-    existing vakanties.json than corrupt it.
+    Why this exists: reading data from a web page ("scraping") breaks easily.
+    If rijksoverheid changes the page in a way we don't expect (for example
+    other columns, missing rows), we would rather refuse than overwrite a good
+    vakanties.json with wrong data.
 
-    Reasons to reject:
-      - Less than 3 regions (one or more failed to parse)
-      - Any region with fewer than 4 vacations (Dutch schooljaren
-        normally have 5 — herfst/kerst/voorjaar/mei/zomer; we accept
-        4 for some flexibility)
-      - Dates outside the expected schooljaar's calendar years
-        (catches accidental cross-year-page parsing)
+    We refuse when:
+    - there are fewer than 3 regions (one or more could not be read)
+    - a region has fewer than 4 holidays (Dutch school years normally have 5:
+      herfst, kerst, voorjaar, mei, zomer; we accept 4 to allow some room)
+    - a date falls outside the calendar years of the school year (that would
+      mean we read the wrong page)
     """
     if expect_schooljaar and result.schooljaar != expect_schooljaar:
         return False, (
@@ -473,9 +482,9 @@ def validate_result(result: VakantiesResult, expect_schooljaar: Optional[str] = 
                 f"vacations parsed (expected 4 or more)"
             )
 
-    # Date sanity: every parsed date should fall within the calendar
-    # years that the schooljaar spans (e.g. 2025-2026 → years 2025 and
-    # 2026). Anything else is almost certainly a parser bug.
+    # Check the dates: every date must fall in one of the two calendar years of
+    # the school year (for example 2025-2026 -> 2025 and 2026). Anything else
+    # is almost certainly a mistake in our reading code.
     try:
         start_year = int(result.schooljaar.split("-")[0])
     except (ValueError, IndexError):
@@ -493,15 +502,17 @@ def validate_result(result: VakantiesResult, expect_schooljaar: Optional[str] = 
     return True, "OK"
 
 
-# -- HTTP fetch ----------------------------------------------------------------
+# -- Downloading the page (HTTP) ---------------------------------------------
 
 def fetch_html(url: str, timeout: float = 30.0) -> str:
-    """Fetch a page over HTTPS. Lets requests' exceptions bubble up.
+    """Download a web page over HTTPS (the encrypted way browsers and servers
+    talk). Errors from requests are passed on to the caller.
 
-    User-Agent is set explicitly. Some government sites filter out the
-    default 'python-requests/X.Y' UA; setting a real-looking one
-    avoids that and is also polite (admins can grep for 'schoolbell'
-    in their access logs to attribute traffic).
+    The User-Agent (the name a browser or program gives itself when it asks for
+    a page) is set on purpose. Some government websites block the standard
+    'python-requests/X.Y' name; a normal-looking name avoids that. It is also
+    polite: the website's admins can search their logs for 'schoolbell' to see
+    where the visits come from.
     """
     headers = {
         "User-Agent": (
@@ -513,21 +524,21 @@ def fetch_html(url: str, timeout: float = 30.0) -> str:
     }
     r = requests.get(url, headers=headers, timeout=timeout)
     r.raise_for_status()
-    # rijksoverheid serves UTF-8 with the charset in headers; requests
-    # normally figures this out. Fall back explicitly just in case.
+    # rijksoverheid sends UTF-8 text (the common way to store letters like ë as
+    # bytes) and says so in the headers; requests normally sees that by itself.
+    # We set it explicitly, just in case.
     if r.encoding is None or r.encoding.lower() == "iso-8859-1":
         r.encoding = "utf-8"
     return r.text
 
 
-# -- High-level orchestration --------------------------------------------------
+# -- Putting the steps together -------------------------------------------
 
 def fetch_and_parse(schooljaar: str, *, timeout: float = 30.0) -> VakantiesResult:
-    """Fetch + parse + validate. Raises on any failure.
+    """Download, read and check one school year. Raises an error on any failure.
 
-    Returns a VakantiesResult that's ready to be serialized to JSON.
-    The caller is expected to do the JSON write atomically (see
-    write_atomically).
+    Returns a VakantiesResult that is ready to be saved as JSON. The caller
+    should save it safely (see write_atomically).
     """
     url = url_for_schooljaar(schooljaar)
     html = fetch_html(url, timeout=timeout)
@@ -543,18 +554,19 @@ def fetch_and_parse_multi(
     *,
     timeout: float = 30.0,
 ) -> tuple[dict[str, VakantiesResult], list[tuple[str, str]]]:
-    """Fetch and parse a list of schooljaren independently.
+    """Download and read a list of school years, each on its own.
 
     Returns:
-      successes -- {schooljaar: VakantiesResult} for the years that
-                   fetched, parsed, and validated cleanly.
-      failures  -- [(schooljaar, error_message), ...] for the rest.
 
-    Independent failure handling on purpose: if rijksoverheid hasn't
-    published 2030-2031 yet, we still want the 4 years that DID work.
-    The caller (daemon / route) decides how to merge with prior data —
-    typically via combined_payload(..., previous=prior_data) so the
-    failed years keep their previously-good values.
+        successes -- {schooljaar: VakantiesResult} for the years that were
+                     downloaded, read and checked without problems.
+        failures  -- [(schooljaar, error_message), ...] for the rest.
+
+    Each year on its own, on purpose: if rijksoverheid hasn't published
+    2030-2031 yet, we still want the 4 years that DID work. The caller (the
+    daemon or a web page) decides how to combine this with the earlier data,
+    usually via combined_payload(..., previous=prior_data), so the failed years
+    keep their earlier, good data.
     """
     successes: dict[str, VakantiesResult] = {}
     failures: list[tuple[str, str]] = []
@@ -567,16 +579,16 @@ def fetch_and_parse_multi(
 
 
 def write_atomically(path: str | os.PathLike, data: dict) -> None:
-    """Write JSON to `path` via tmp-file + os.replace.
+    """Save JSON to `path` via a temporary file and os.replace.
 
-    'Atomically' means all-or-nothing: we first write to a temporary
-    file next to the target, then swap it in with one rename. A crash
-    or power loss mid-write therefore leaves either the complete old
-    file or the complete new one — never a half-written JSON.
+    This is all-or-nothing ("atomic"): we first write a temporary file next to
+    the real one, and then put it in place in one step. A crash or power cut
+    halfway therefore leaves either the complete old file or the complete new
+    one, never half a file.
 
-    Same pattern as save_json in webinterface.py. Lives here too so
-    the daemon (which doesn't import webinterface) can use it without
-    a circular-import dance.
+    save_json in webinterface.py does the same. It is here too, so the daemon
+    can use it without having to import webinterface (and with it all of
+    Flask).
     """
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -588,7 +600,8 @@ def write_atomically(path: str | os.PathLike, data: dict) -> None:
     os.replace(tmp, p)
 
 
-# -- CLI -----------------------------------------------------------------------
+# -- Command line (CLI)
+# --------------------------------------------------------
 
 def _cli(argv: list[str] | None = None) -> int:
     """Entry point when this file is run from the command line.

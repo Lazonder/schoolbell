@@ -72,10 +72,11 @@ def effective_rooster_for_date(d: date, dagplanning: dict, standaardweek: dict) 
 
 
 def effectieve_rooster_naam_for_date(d: date, dagplanning: dict, standaardweek: dict) -> str:
-    """Backwards-compat wrapper that returns only the rooster name.
+    """Older name that returns only the rooster name.
 
-    Kept because tests already reference this name; new code should
-    prefer effective_rooster_for_date when the bron is also useful.
+    Kept because tests still use this name. New code should use
+    effective_rooster_for_date, which also tells you where the answer came from
+    (bron).
     """
     return effective_rooster_for_date(d, dagplanning, standaardweek)[0]
 
@@ -253,9 +254,10 @@ def follow_standaardweek_change(dagplanning: dict, old_std: dict, new_std: dict)
 def _next_local_midnight(now: datetime) -> datetime:
     """Return midnight at the start of the next day, in local time.
 
-    Used to tell the API client when its cached schedule will become
-    stale. The rooster can flip at midnight (different day, different
-    standaardweek slot), so cache until then and check again.
+    Used to tell the program that asks for the schedule how long its copy stays
+    valid. The rooster can change at midnight (another day, another day in the
+    standaardweek), so the copy is valid until then, and then it must ask
+    again.
     """
     tomorrow = now.date() + timedelta(days=1)
     return datetime.combine(tomorrow, time(0, 0, 0))

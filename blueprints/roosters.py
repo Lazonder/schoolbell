@@ -1,25 +1,22 @@
-"""Blueprint for the Roosters and Standaardweek pages.
+"""Blueprint (a group of related pages) for the Roosters and Standaardweek pages.
 
-A "rooster" is a named list of belmomenten (a sounds + times list)
-that gets activated for a particular weekday by the standaardweek,
-or for a single date by the agenda. This file holds:
+A "rooster" is a list of bell moments with a name (each moment has a time and a
+sound). The standaardweek chooses a rooster for each weekday, and the agenda
+can choose another rooster for a single date. This file handles:
 
-  GET   /roosters                              — overview page
-  POST  /roosters/add                          — create a new rooster
-  POST  /roosters/<r>/delete                   — delete a rooster
-  POST  /roosters/<r>/add-moment               — add a moment row
-  POST  /roosters/<r>/edit-moment/<index>      — replace a moment row
-  POST  /roosters/<r>/delete-moment/<index>    — remove a moment row
-  GET   /standaardweek                         — assign a rooster per
-                                                  weekday
-  POST  /standaardweek                         — save those choices
-                                                  (and let the agenda
-                                                  follow the change)
+    GET   /roosters                            - overview page
+    POST  /roosters/add                        - create a new rooster
+    POST  /roosters/<r>/delete                 - delete a rooster
+    POST  /roosters/<r>/add-moment             - add a moment
+    POST  /roosters/<r>/edit-moment/<index>    - change a moment
+    POST  /roosters/<r>/delete-moment/<index>  - remove a moment
+    GET   /standaardweek                       - choose a rooster per weekday
+    POST  /standaardweek                       - save those choices (and let
+                                                 the agenda follow the change)
 
-The standaardweek lives in a separate file but is logically part
-of "rooster management". The user moves between the two pages
-constantly while setting up a school week. Keeping them in one
-blueprint reflects that workflow.
+The standaardweek is stored in a separate file, but it belongs to "managing
+roosters": while setting up a school week, the user goes back and forth between
+the two pages all the time. That is why they share one blueprint.
 """
 
 import os
@@ -45,18 +42,18 @@ roosters_bp = Blueprint("roosters", __name__)
 
 
 def _bestand_bestaat(name: str) -> bool:
-    """True when ``name`` is a safe audio filename that exists in AUDIO_DIR.
+    """True when ``name`` is a safe sound file name that exists in AUDIO_DIR.
 
-    The upload/play/delete handlers already validate filenames via
-    safe_audio_path, but the moment forms accepted any string for
-    ``bestand``/``warn_bestand``. The dropdown in the UI only offers
-    real files, so a mismatch here means either a hand-crafted POST
-    or a file that was deleted between page render and submit. The
-    hand-crafted case matters for safety: the daemon glues this
-    value onto the audio folder's path, and a name like ``../../x``
-    (path traversal: each ``..`` means "one folder up") would point
-    outside that folder. Both cases should be rejected with a clear
-    message instead of saved as a bell that can never ring.
+    The upload, play and delete functions already check file names via
+    safe_audio_path, but the moment forms used to accept any text for
+    ``bestand`` and ``warn_bestand``. The dropdown on the page only offers real
+    files, so a name that doesn't match means either a request that someone
+    made by hand, or a file that was deleted between showing the page and
+    sending the form. The hand-made case matters for safety: the daemon sticks
+    this value onto the path of the audio folder, and a name like ``../../x``
+    (path traversal: each ``..`` means "one folder up") would point outside
+    that folder. Both cases should be refused with a clear message, instead of
+    being saved as a bell that can never ring.
     """
     p = safe_audio_path(name, wi.AUDIO_DIR)
     return p is not None and os.path.isfile(p)
@@ -116,12 +113,11 @@ def roosters():
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
     geluiden = wi.list_audio()
 
-    # Inline-edit mode: the ✎ button on a row links back here with
-    # ?edit_r=<naam>&edit_i=<index>. We pass these straight to the
-    # template, which then renders that one row as a form instead of
-    # the usual read-only cells. We don't validate the values here;
-    # the template just compares against the loop variables, and a
-    # bogus combination simply means no row matches → no edit form.
+    # Edit mode: the ✎ button on a row links back here with
+    # ?edit_r=<naam>&edit_i=<index>. We pass these straight to the template,
+    # which then shows that one row as a form instead of the normal text cells.
+    # We don't check the values here: the template just compares them with each
+    # row, and a wrong combination simply matches no row, so no form appears.
     edit_r = request.args.get("edit_r") or ""
     try:
         edit_i = int(request.args.get("edit_i", ""))
@@ -156,13 +152,13 @@ def add_rooster():
     if not naam:
         flash(_("Naam van rooster is verplicht."))
         return redirect(url_for("roosters.roosters"))
-    # Validate against NAME_RE so the rooster name can be used safely
-    # everywhere it ends up (dropdown values, JSON keys, log lines).
-    # Without this, a user could create '!off' which collides with
-    # the silence marker in the agenda dropdown. The rooster would
-    # appear as an option but selecting it would be misinterpreted as
-    # an explicit silence override. The regex also blocks weirdness
-    # like '../', '<script>', newlines, etc.
+    # Check the name against NAME_RE, so the rooster name is safe everywhere it
+    # ends up (dropdown values, JSON keys, log lines). Without this, a user
+    # could create a rooster called '!off', which is the same as the 'no bell'
+    # value in the agenda's dropdown. The rooster would appear as an option,
+    # but choosing it would be read as 'on purpose no bell'. The pattern (a
+    # regular expression, a pattern for text) also blocks strange names like
+    # '../', '<script>', line breaks, etc.
     if not NAME_RE.match(naam):
         flash(_("Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."))
         return redirect(url_for("roosters.roosters"))
@@ -203,18 +199,18 @@ def delete_rooster(rooster):
             flash(_("Onbekend rooster."))
             return redirect(url_for("roosters.roosters"))
 
-        # Before deleting: check if the rooster is still used somewhere.
-        # Without this check, references in standaardweek.json and
-        # dagplanning.json would point to a deleted rooster. In the UI
-        # you'd still see the name, but no bell would ring (silent bug).
-        # We deliberately choose block-and-warn instead of cascading
-        # delete: you don't want a click in the Roosters screen to
-        # silently remove days from the agenda. The user must first
-        # manually remove those references in Standaardweek and Agenda,
-        # then retry. These two reads don't need their own lock:
-        # save_json is atomic, so a reader sees either the old or the
-        # new file, never partial. The check is best-effort against
-        # very recent writes, not a guarantee.
+        # Before deleting: check whether the rooster is still used somewhere.
+        # Without this check, standaardweek.json and dagplanning.json would
+        # still point to a deleted rooster. On the pages you'd still see the
+        # name, but no bell would ring, and nobody would notice. We choose on
+        # purpose to refuse with a warning, instead of also removing everything
+        # that uses the rooster: a click on the Roosters page should not
+        # quietly remove days from the agenda. The user must first remove those
+        # uses in Standaardweek and Agenda, and then try again. These two reads
+        # don't need their own lock: save_json always puts a complete file in
+        # place, so a reader sees either the old or the new file, never half a
+        # file. The check is as good as possible, but a change made at the very
+        # same moment could slip past it.
         stdweek = wi.load_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj())
         # Only dates from today onwards count. Dates in the past stay in
         # dagplanning.json until the next agenda save removes them, but
@@ -260,8 +256,8 @@ def add_moment(rooster):
     """
     wi.ensure_dirs()
 
-    # Validate form input outside the lock. No need to block other
-    # writers while we check for empty fields.
+    # Check the form outside the lock: there is no need to make others wait
+    # while we check for empty fields.
     tijd_raw = request.form.get("tijd", "")
     tijd = normalize_time(tijd_raw)
     naam = (request.form.get("naam") or "").strip()
@@ -280,10 +276,10 @@ def add_moment(rooster):
         flash(_("Geluidsbestand '%(bestand)s' bestaat niet.", bestand=bestand))
         return _terug_naar(rooster)
 
-    # Optional warning fields. Empty/0 -> no warning. The form sends
-    # both, the user just leaves them at defaults if they don't want
-    # a warning. We validate ranges here so the user gets a flash
-    # message. normalize_and_sort_moments() also defends downstream.
+    # Optional warning fields. Empty or 0 means no warning. The form always
+    # sends both; a user who doesn't want a warning just leaves them empty. We
+    # check the ranges here, so the user gets a clear message.
+    # normalize_and_sort_moments() checks them again later, to be safe.
     warn_min_raw = (request.form.get("warn_min") or "").strip()
     warn_bestand = (request.form.get("warn_bestand") or "").strip()
     warn_min: int = 0
@@ -336,19 +332,20 @@ def add_moment(rooster):
 @roosters_bp.route("/roosters/<rooster>/edit-moment/<int:index>", methods=["POST"])
 @wi.tab_required("roosters")
 def edit_moment(rooster, index):
-    """Replace one moment in <rooster> by the values from the form.
+    """Replace one moment in <rooster> with the values from the form.
 
     The form fields are the same as in ``add_moment``: ``tijd``, ``naam``,
-    ``bestand`` and the optional ``warn_min`` / ``warn_bestand`` pair.
-    Validation is identical too — anything caught here flashes a message
-    and bounces back to the rooster page (re-opened in edit mode so the
-    user keeps their context). After saving we re-normalize and re-sort,
-    so a changed ``tijd`` may shuffle the moment to a different index.
+    ``bestand`` and the optional pair ``warn_min`` / ``warn_bestand``. The
+    checks are the same too: anything wrong gives a message and sends you back
+    to the rooster page, with the row still open for editing, so you don't lose
+    what you were doing. After saving, the moments are cleaned up and sorted
+    again, so a changed ``tijd`` can move the moment to another position in the
+    list.
     """
     wi.ensure_dirs()
 
-    # Same validation as add_moment. Done outside the lock so other
-    # writers aren't blocked while we sanity-check the form.
+    # Same checks as in add_moment. Done outside the lock, so others don't have
+    # to wait while we check the form.
     tijd_raw = request.form.get("tijd", "")
     tijd = normalize_time(tijd_raw)
     naam = (request.form.get("naam") or "").strip()
@@ -475,9 +472,10 @@ def standaardweek():
     wi.ensure_dirs()
 
     if request.method == "POST":
-        # Read roosters without a lock: best-effort validation against
-        # currently known roosters. The lock on standaardweek is what
-        # protects us from concurrent saves of the standard week itself.
+        # Read the roosters without a lock: we only check the choices against
+        # the roosters that exist right now, as well as we can. The lock on the
+        # standaardweek is what stops two saves of the standaardweek at the
+        # same moment from getting in each other's way.
         roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
         # We write two files: the standaardweek itself, and
         # dagplanning.json so the agenda can follow the change. Lock

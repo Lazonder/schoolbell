@@ -1,4 +1,13 @@
 #!/usr/bin/env python3
+"""The web app of the schoolbell, built with Flask (a web framework for Python).
+
+This file creates the Flask app, sets the paths to the data files, and holds
+helpers that many pages share: reading and saving the JSON data files, the
+event log, and the next bell. The pages themselves live in blueprints/, the
+small helpers in core/. On the school machine, Gunicorn runs this app behind
+nginx; see install.sh.
+"""
+
 import hmac
 import ipaddress
 import os, json, fcntl, secrets, sys
@@ -8,11 +17,11 @@ from flask import Flask, request, redirect, url_for, flash, session
 from settings_store import Settings
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-# Pure helpers live in the core/ package so this file stays smaller
-# and they can be tested without importing Flask. The names below are
-# re-exported (the import binds them as module-level attributes), so
-# existing test code that does ``from webinterface import iso_week_key``
-# keeps working.
+# The small helper functions live in the core/ folder. That keeps this file
+# shorter, and those helpers can be tested without starting Flask (the web
+# framework this app is built on). The imports below also make the names
+# available in this file, so older test code like ``from webinterface import
+# iso_week_key`` keeps working.
 from core.util import _env_bool  # noqa: F401  (re-export for tests)
 from core.dates import (  # noqa: F401  (re-exports)
     WEEKDAYS,
@@ -57,17 +66,18 @@ from core.auth import (  # noqa: F401  (re-exports for blueprints + tests)
 
 # NAME_RE, TIME_RE, DAGPLANNING_SILENT_FORM_VALUE — see core/rooster.py
 
-# Dutch school vacation regions. The country is split into three by
-# the Ministry of Education for staggered school holidays. Used as
-# the keys in vakanties.json's 'regios' object and as the only valid
-# values for Settings.vakantieregio.
+# Dutch school holiday regions. The Ministry of Education splits the country
+# into three regions, so that not all schools have their holidays in the same
+# weeks. These names are the keys in the 'regios' part of vakanties.json, and
+# the only allowed values for Settings.vakantieregio.
 VAKANTIE_REGIOS = ("Noord", "Midden", "Zuid")
 
-# === Path configuration ===
-# Priority: SCHOOLBELL_BASE_DIR env var (useful for tests or non-standard
-# installations). Fallback: the directory containing this file itself.
-# Previously hardcoded "/home/pi/schoolbell" — that broke when installing as
-# a user other than `pi`.
+# === Where the files are ===
+# First choice: the SCHOOLBELL_BASE_DIR environment variable (a setting that is
+# given to the program from outside; handy for tests or an unusual install).
+# Otherwise: the folder this file is in. This used to be fixed to
+# "/home/pi/schoolbell", which broke when the app was installed under a user
+# name other than `pi`.
 BASE_DIR = os.environ.get("SCHOOLBELL_BASE_DIR") or os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 AUDIO_DIR = os.path.join(BASE_DIR, "static", "geluiden")
@@ -75,55 +85,62 @@ WEEKDISABLE_PATH = os.path.join(DATA_DIR, "weken_uit.json")
 ROOSTERS_PATH = os.path.join(DATA_DIR, "roosters.json")
 DAGPLANNING_PATH = os.path.join(DATA_DIR, "dagplanning.json")
 STANDAARDWEEK_PATH = os.path.join(DATA_DIR, "standaardweek.json")
-EVENTS_LOG_PATH = os.path.join(DATA_DIR, "events.jsonl")  # shared log (UI + daemon)
-# Optional file maintained by the admin: school holiday periods used by
-# the 'Vakanties importeren' button on the agenda page. Format: see
-# vakanties.example.json in the repo root. Missing file is fine — the
-# button just flashes a hint when it doesn't exist.
+EVENTS_LOG_PATH = os.path.join(DATA_DIR, "events.jsonl")  # shared log of the web app and the daemon
+# Optional file kept by the admin: the school holidays used by the 'Vakanties
+# importeren' button on the agenda page. For the format, see
+# vakanties.example.json in the main project folder. A missing file is fine:
+# the button then just shows a hint.
 VAKANTIES_PATH = os.path.join(DATA_DIR, "vakanties.json")
-# Daemon heartbeat: a tiny file the daemon rewrites on every poll
-# iteration. The header reads it to render a green/red dot. See
-# schoolbelldaemon._write_heartbeat for the writer side.
+# Daemon heartbeat: a tiny file that the daemon (the background program that
+# rings the bells) writes again every time it checks the planning (a
+# "heartbeat": proof that it is still alive). The page header reads it to show
+# a green or red dot. See schoolbelldaemon._write_heartbeat for the code that
+# writes it.
 DAEMON_HEARTBEAT_PATH = os.path.join(DATA_DIR, "daemon_heartbeat.json")
-# Stop flag: touched by the Stop button on the geluiden page. Both the
-# web workers (test playback) and the daemon (scheduled bells) watch
-# this file's mtime and stop their own mixer when it's newer than
-# their playback start. See core/audio_files.py for the mechanism.
+# Stop flag: the Stop button on the Geluiden page touches this file (gives it a
+# new time stamp). Both the web app (when it plays a test sound) and the daemon
+# (when it rings a bell) look at that time stamp. If it is newer than the
+# moment their sound started, they stop the sound. See core/audio_files.py for
+# how this works.
 STOP_FLAG_PATH = os.path.join(DATA_DIR, "stop_playback")
 
 # === Flask ===
 app = Flask(__name__)
-# TEMPLATES_AUTO_RELOAD stats each template file on every render. Useful
-# during dev; unnecessary I/O in production behind Gunicorn. Enable via
-# SCHOOLBELL_DEBUG=1 when working locally.
+# With TEMPLATES_AUTO_RELOAD, Flask checks every template file for changes each
+# time it shows a page. Handy while you work on the code, but needless disk
+# work on the school machine. Switch it on with SCHOOLBELL_DEBUG=1 when you
+# work on your own computer.
 _debug_mode = os.environ.get("SCHOOLBELL_DEBUG", "0").strip().lower() in ("1", "true", "yes", "on")
 app.config["TEMPLATES_AUTO_RELOAD"] = _debug_mode
 app.jinja_env.auto_reload = _debug_mode
 def _load_or_create_secret_key() -> str:
-    """Return the Flask session secret, never a hardcoded default.
+    """Return the secret key Flask uses for the session, never a built-in default.
 
-    Priority:
-      1. SCHOOLBELL_SECRET env var (set by install.sh in web.env).
-      2. A persistent random key in data/secret_key, generated on
-         first use with 0600 permissions.
+    Where the key comes from, in this order:
+    1. The SCHOOLBELL_SECRET environment variable (install.sh puts it in
+       web.env).
+    2. A random key saved in data/secret_key. It is made the first time it is
+       needed, with file permissions 0600 (only the owner may read or write
+       it).
 
-    Why not a hardcoded fallback: the secret is the key Flask uses
-    to put a tamper-proof signature on the session cookie (the
-    little file in your browser that proves you're logged in). If
-    the key is a known, public value like "dev-secret", anyone can
-    craft their own cookie that says user=admin, sign it with that
-    key, and skip the login page entirely. A manual deployment that
-    forgets the env var must not silently run in that state.
+    Why no built-in default: Flask uses this key to sign the session cookie
+    (the little file in your browser that proves you are logged in). A
+    signature works like a seal: with the key you can make it, without the key
+    you cannot fake it. If the key were a known value like "dev-secret", anyone
+    could make their own cookie that says user=admin, seal it with that key,
+    and skip the login page. A manual install that forgets the environment
+    variable must not quietly run like that.
 
-    Why a *file* instead of a random value per process: Gunicorn
-    runs multiple workers. If each generated its own in-memory key,
-    a login handled by worker A would be an invalid cookie for
-    worker B, and users would be bounced to /login at random. The
-    file makes all workers (and restarts) agree. O_EXCL (the
-    "create only if it doesn't exist yet" flag) handles the case
-    where two workers try to create the file at the same moment:
-    exactly one succeeds, and the loser reads back what the winner
-    wrote.
+    Why a file, and not a new random key each time the program starts: Gunicorn
+    (the program that runs this web app on the school machine) starts several
+    workers: copies of the app that handle requests side by side. If each
+    worker made its own key, a login handled by worker A would be an invalid
+    cookie for worker B, and users would be sent back to /login at random
+    moments. With the file, all workers (and restarts) use the same key.
+
+    O_EXCL is the "only create the file if it does not exist yet" option. It
+    handles two workers that try to create the file at the same moment: exactly
+    one succeeds, and the other one reads the key that the first one wrote.
     """
     env = os.environ.get("SCHOOLBELL_SECRET", "").strip()
     if env:
@@ -145,7 +162,7 @@ def _load_or_create_secret_key() -> str:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(key)
     except FileExistsError:
-        # Another worker won the race — use its key.
+        # Another worker was faster and already made the file: use its key.
         with open(path, "r", encoding="utf-8") as f:
             key = f.read().strip() or key
     print(
@@ -158,67 +175,74 @@ def _load_or_create_secret_key() -> str:
 
 
 app.secret_key = _load_or_create_secret_key()
-# Nginx sits in front of this app and forwards each request. Without
-# help, Flask would then think every visitor is 127.0.0.1 (nginx's own
-# address). ProxyFix reads the X-Forwarded-* headers nginx adds, so
-# request.remote_addr is the real visitor's IP and links use https.
-# The '1's mean: trust exactly one proxy in front of us — no more.
+# Nginx (a web server) sits in front of this app and passes each request on.
+# Without help, Flask would think that every visitor is 127.0.0.1, the address
+# of nginx itself on this machine. ProxyFix reads the X-Forwarded-* headers
+# that nginx adds (extra lines with information about the real visitor). Then
+# request.remote_addr holds the visitor's real IP address (Internet Protocol
+# address: the number of a computer on the network), and links use https. The
+# '1's mean: trust exactly one proxy (a program that passes requests on) in
+# front of us, no more.
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1)
-# Hard limit on upload size — Flask/Werkzeug rejects larger with 413
-# before the handler runs (prevents malicious traffic from straining a Pi with
-# limited RAM/disk). The soft limit from Settings (max_file_size_mb) is then
-# enforced in the handler for clean error messages; it must therefore be
-# <= this number.
+# Hard limit on the size of an upload. Flask and Werkzeug (the library under
+# Flask) refuse anything bigger with error 413, before our own code even runs.
+# That protects a small computer with little memory (RAM) and disk space
+# against someone who sends huge files on purpose. The lower limit from
+# Settings (max_file_size_mb) is checked later in our own code, so the user
+# gets a clear message. That is why it must be <= this number.
 app.config["MAX_CONTENT_LENGTH"] = 100 * 1024 * 1024  # 100 MiB
 app.permanent_session_lifetime = timedelta(minutes=30)  # 30 minutes
 
 # _env_bool — see core/util.py
 
-# SESSION_COOKIE_SECURE must be True for HTTPS (browser only sends cookie back
-# over TLS). For HTTP deployment (default install.sh setup, Nginx on port 80)
-# this must be False, or login won't work. Default in code: True (secure).
-# install.sh explicitly sets =0 in web.env.
+# SESSION_COOKIE_SECURE=True means the browser only sends the login cookie back
+# over HTTPS: the encrypted version of HTTP (HyperText Transfer Protocol, the
+# language browsers and web servers speak). With plain HTTP (the standard
+# install.sh setup: nginx on port 80) it must be False, or logging in won't
+# work. The default in the code is True (the safe choice); install.sh sets it
+# to 0 in web.env.
 app.config.update(
     SESSION_COOKIE_SECURE=_env_bool("SCHOOLBELL_SECURE_COOKIES", default=True),
     SESSION_COOKIE_SAMESITE="Lax",
 )
 
-# === Flask-Babel: language plumbing ===
-# Babel itself does the per-request lookup of translated strings.
-# select_locale() (in core/i18n.py) decides which language to use:
-# Settings.taal first, then the browser's Accept-Language header
-# when the user picked "auto". Phase 1 of issue #29 only wires this
-# up — no strings are marked for translation yet, so every page
-# still renders in Dutch regardless of the chosen locale.
+# === Flask-Babel: choosing the language ===
+# Babel looks up the translated texts for each request. select_locale() (in
+# core/i18n.py) decides which language to use: first Settings.taal, and when
+# the user chose "auto", the language the browser asks for (the Accept-Language
+# header).
 from flask_babel import Babel, gettext as _  # noqa: E402
 
 from core.i18n import DEFAULT_LOCALE, SUPPORTED_LOCALES, select_locale  # noqa: E402, F401
 
 app.config["BABEL_DEFAULT_LOCALE"] = DEFAULT_LOCALE
-# Dutch installs use Europe/Amsterdam; localized date formatting
-# falls back to system time when this is unset, which is fine on
-# the Pi but inconsistent across machines.
+# Dutch installs use the time zone Europe/Amsterdam. Without this setting,
+# dates are shown in the time zone of the computer itself. That works on the
+# school machine, but differs from one computer to another.
 app.config["BABEL_DEFAULT_TIMEZONE"] = "Europe/Amsterdam"
 
 babel = Babel(app, locale_selector=select_locale)
 
 
 def get_daemon_heartbeat() -> dict:
-    """Read the daemon's heartbeat file and decide if it's still alive.
+    """Read the daemon's heartbeat file and decide whether the daemon is still
+    alive.
 
-    Returns a dict the templates and /healthz can use directly:
-        alive:          bool — heartbeat file exists and is fresh
-        last_poll_at:   ISO string from the file, or "" if missing
-        age_seconds:    int seconds since the heartbeat (None on error)
-        threshold_seconds: int — the freshness window we used
+    Returns a dict (a set of names with values) that the templates and /healthz
+    can use directly:
 
-    The freshness threshold scales with poll_interval_sec so we don't
-    give a false alarm on installs with an unusually long polling
-    interval. We also enforce a 10-second minimum because at the
-    default 2s poll interval, 3x = 6s is too tight. A single garbage
-    collector pause (when Python pauses to clean up memory) or disk
-    hiccup would flip the indicator to 'down' for one render. 10s
-    gives a little slack without making a real outage invisible.
+        alive:             True when the file exists and is recent enough
+        last_poll_at:      the time from the file as text, or "" if missing
+        age_seconds:       seconds since the last heartbeat (None on error)
+        threshold_seconds: how old the heartbeat may be before we say
+                           that the daemon is down
+
+    That limit grows with poll_interval_sec (how often the daemon checks the
+    planning), so an install that checks slowly gets no false alarm. We use at
+    least 10 seconds: with the standard check every 2 seconds, three times that
+    (6 seconds) is too tight. A short pause of Python (for example when it
+    cleans up memory) or a slow disk would then turn the dot red for a moment.
+    10 seconds gives some room without hiding a real problem.
     """
     try:
         with open(DAEMON_HEARTBEAT_PATH, "r", encoding="utf-8") as f:
@@ -233,9 +257,10 @@ def get_daemon_heartbeat() -> dict:
             "threshold_seconds": 0,
         }
 
-    # Normalize to UTC-aware so the subtraction always works regardless
-    # of how the daemon serialized its tz. The daemon currently writes
-    # UTC ISO strings, so this is extra protection just in case.
+    # Make sure both times are in UTC (Coordinated Universal Time: world time,
+    # without a time zone), so the subtraction always works, however the daemon
+    # wrote the time. The daemon writes UTC already, so this is just extra
+    # safety.
     if last_dt.tzinfo is None:
         last_dt = last_dt.replace(tzinfo=timezone.utc)
 
@@ -254,16 +279,17 @@ def get_daemon_heartbeat() -> dict:
         "threshold_seconds": threshold,
     }
 
-# Make `now()` available in all templates. Used e.g. in base.html for the
-# footer year. Without this processor, `{{ now().year }}` would give an
-# UndefinedError; previously there was a permanent-falsy dummy.
+# Make `now()` available in all templates; base.html uses it for the year in
+# the footer. Without it, `{{ now().year }}` would give an UndefinedError.
 #
-# theme_mode is also injected here so base.html can include it server-side
-# (avoids flash-of-wrong-theme and works on /login, where /api/settings
-# would return 401 because the user isn't logged in yet).
+# theme_mode (light, dark or automatic) is added here too, so base.html can set
+# the colours on the server. That avoids a short flash in the wrong colours
+# when the page loads. It also works on /login, where /api/settings would
+# answer 401 (not logged in).
 #
-# daemon_heartbeat is injected too so the header indicator is available
-# everywhere without each route having to remember to pass it.
+# daemon_heartbeat is added as well, so the dot in the header works on every
+# page, without every route (the function that handles one web address) having
+# to pass it on.
 @app.context_processor
 def _inject_template_globals():
     """Add useful variables to every HTML template automatically.
@@ -273,9 +299,9 @@ def _inject_template_globals():
     handler having to pass it manually. For example, ``{{ now().year }}``
     in a template works because ``now`` is added here.
     """
-    # Expose flask_babel.get_locale to templates so <html lang="..."> can
-    # render the active locale code. Flask-Babel auto-exposes gettext,
-    # ngettext, and the _() alias, but not get_locale.
+    # Make flask_babel.get_locale available in templates, so <html lang="...">
+    # can show the language code of the page. Flask-Babel already offers
+    # gettext, ngettext and _() to the templates by itself, but not get_locale.
     from flask_babel import get_locale as _get_locale
     try:
         s = Settings.load()
@@ -285,9 +311,8 @@ def _inject_template_globals():
         custom_table = s.theme_custom_table
         custom_nav = s.theme_custom_nav
     except Exception:
-        # Be tolerant on /login where the settings file might be
-        # missing or unreadable: fall back to "light + standaard"
-        # so the page still renders.
+        # On /login the settings file may be missing or unreadable. Then we use
+        # "light + standaard", so the page still shows.
         mode = "light"
         huisstijl = "standaard"
         custom_bg = custom_table = custom_nav = ""
@@ -295,16 +320,16 @@ def _inject_template_globals():
         mode = "light"
     if huisstijl not in ("standaard", "aangepast"):
         huisstijl = "standaard"
-    # Tab-access predicate used by base.html to render only the
-    # nav-links the current user is allowed to follow. Closes over
-    # the session, so it must be defined per-request. Returns True
-    # for admins (whose tabs list is ["*"]) and for any tab the user
-    # explicitly has. Anonymous visitors (no session yet, e.g. on
-    # /login) get False for everything — the navigation isn't shown
-    # there anyway.
+    # mag_tab() is used by base.html to show only the menu links that the
+    # current user may open. It reads the session of the current request, so it
+    # is made again for every request. It returns True for admins (their tabs
+    # list is ["*"]) and for every tab the user has been given. Visitors who
+    # are not logged in (for example on /login) get False for everything; the
+    # menu is not shown there anyway.
     _user_tabs = session.get("tabs") or []
 
     def _mag_tab(naam: str) -> bool:
+        """True when the current user may open the tab with this name."""
         return "*" in _user_tabs or naam in _user_tabs
 
     return {
@@ -322,42 +347,46 @@ def _inject_template_globals():
 # TIME_RE — see core/rooster.py
 # WEEKDAYS — see core/dates.py
 
-# Auth helpers and the /login + /logout routes moved to:
-#   core/auth.py        — _check_password, ui_logged_in,
-#                         ui_login_required, get_csrf_token,
-#                         require_admin, verify_password,
-#                         the HTTPBasicAuth instance
-#   blueprints/auth.py  — /login, /logout
+# The login helpers and the /login and /logout pages moved to:
+#     core/auth.py        - _check_password, ui_logged_in,
+#                           ui_login_required, get_csrf_token,
+#                           require_admin, verify_password,
+#                           the HTTPBasicAuth object
+#     blueprints/auth.py  - /login, /logout
 #
-# csrf_protect and the 413 errorhandler stay below — they hook into
-# the Flask app object via @app.before_request / @app.errorhandler,
-# which is the kind of registration that has to happen in the same
-# module that creates the app.
+# csrf_protect and the handler for error 413 stay in this file. They are
+# attached to the Flask app with @app.before_request and @app.errorhandler, and
+# that has to happen in the file that creates the app.
 
 
 def _client_is_loopback() -> bool:
     """True when the current request comes from this machine itself.
 
-    Two addresses are checked, and both must be loopback (127.x / ::1):
+    "Loopback" is the address a computer uses to talk to itself: 127.x.x.x, or
+    ::1 in the newer IPv6 notation. Two addresses are checked, and both must be
+    loopback:
 
-    1. ``request.remote_addr`` — after ProxyFix this is the client IP
+    1. ``request.remote_addr``: after ProxyFix this is the visitor's address,
        taken from the X-Forwarded-For header that nginx adds.
-    2. The *direct* TCP peer, which ProxyFix stashes in the WSGI
-       environ before overwriting it. Checking this too closes a
-       spoofing hole: when gunicorn is reachable on the network
-       directly (no nginx in front, e.g. a laptop install without a
-       proxy), a LAN client could send a forged
-       ``X-Forwarded-For: 127.0.0.1`` header and ProxyFix would
-       happily report loopback. The real peer address gives them away.
+    2. The address of the computer that is really connected to us (the direct
+       TCP connection; TCP is the way computers send data to each other over a
+       network). ProxyFix saves this in the WSGI environ (the raw request data)
+       before it replaces remote_addr.
 
-    Unparseable or missing addresses count as "not loopback": when in
-    doubt, treat the client as remote. That can never lock out the
-    daemon or a browser on the machine itself — for a genuine local
-    connection both values are a plain 127.0.0.1/::1.
+    Why check both: when gunicorn can be reached on the network directly (no
+    nginx in front, for example a laptop install without nginx), a computer on
+    the LAN (local area network: the school network) could send a fake
+    ``X-Forwarded-For: 127.0.0.1`` header. ProxyFix would then report loopback.
+    The real connection address gives the trick away.
+
+    An address we cannot read, or that is missing, counts as "not loopback":
+    when in doubt, treat the visitor as someone from outside. That can never
+    lock out the daemon or a browser on this machine itself: for a real local
+    connection both addresses are a plain 127.0.0.1 or ::1.
     """
     candidates = [request.remote_addr]
-    # Modern werkzeug: dict with the original environ values.
-    # Older werkzeug used a flat key; check both, use whatever exists.
+    # Newer versions of werkzeug keep the original values in a dict. Older
+    # versions used a single key. We check both and use whichever exists.
     orig = request.environ.get("werkzeug.proxy_fix.orig") or {}
     orig_peer = (
         orig.get("REMOTE_ADDR")
@@ -378,95 +407,99 @@ def _client_is_loopback() -> bool:
 
 @app.before_request
 def lan_toegang_filter():
-    """Refuse clients elsewhere on the network when LAN access is off.
+    """Refuse visitors from elsewhere on the network when LAN access is off.
 
-    Runtime companion to the Voorkeuren setting ``lan_toegang``. When
-    that setting is False, every request from a non-loopback address
-    gets a 403 before any route (or even the login page) runs. The
-    daemon is never affected: it polls via 127.0.0.1.
+    This puts the setting ``lan_toegang`` on the Voorkeuren page into practice.
+    When it is off, every request from an address other than this machine gets
+    error 403 (forbidden) before any page runs, even the login page. The daemon
+    is never affected: it talks to the web app via 127.0.0.1 (this machine
+    itself).
 
-    Registered before csrf_protect on purpose — a before_request
-    handler that returns a response stops the chain, so a refused
-    client triggers no CSRF checks, no user bootstrap, nothing.
+    This check runs before csrf_protect on purpose. Flask runs the
+    before_request functions before each page; when one of them returns an
+    answer, the rest is skipped. So a refused visitor causes no CSRF check, no
+    user setup, nothing.
 
-    This is an application-level door policy, not a firewall: the
-    TCP port stays open and nginx/gunicorn still accept the
-    connection; the app then refuses to serve it. Truly not
-    listening on the LAN requires changing the bind address at
-    install time (GUNICORN_BIND and the nginx listen directives,
-    both in install.sh).
+    This is a lock on the door, not a closed door: the network port (the
+    numbered entrance for network traffic) stays open, and nginx and gunicorn
+    still accept the connection. Only then does the app refuse it. To really
+    stop listening on the school network, change the listen address at install
+    time (GUNICORN_BIND and the nginx listen lines, both in install.sh).
 
-    Cost: one read of config.json per request, same trade-off as
-    _refresh_user_permissions' read of users.json below.
+    Cost: config.json is read once per request, the same choice as the read of
+    users.json in _refresh_user_permissions further down.
     """
     if Settings.load().lan_toegang:
         return
     if _client_is_loopback():
         return
-    # Plain-text refusal, deliberately not the templated 403 page:
-    # that template is designed for logged-in users who lack a tab,
-    # and there's no reason to render navigation for a client we're
-    # refusing at the front door.
+    # A plain text answer on purpose, not the styled 403 page: that page is
+    # made for logged-in users who miss a tab, and there is no reason to show a
+    # menu to a visitor we refuse at the front door.
     return _("Toegang via het netwerk is uitgeschakeld (zie Voorkeuren op het apparaat zelf)."), 403
 
 
 @app.before_request
 def csrf_protect():
-    """Reject form submissions that are missing a valid security token.
+    """Refuse form submissions without a valid security token.
 
-    This protection is called a CSRF check. It makes sure that a form
-    POST actually came from our own page and not from a malicious
-    website that tricks a logged-in user into clicking a button.
-    Every form in the app includes a hidden ``_csrf`` field with a
-    secret token. This function checks that the token matches.
+    This is called a CSRF check (Cross-Site Request Forgery: another website
+    secretly sends a form to our site in the name of a logged-in user). It
+    makes sure that a submitted form (a POST request) really came from our own
+    page, and not from a malicious website that tricks a logged-in user into
+    clicking a button.
+
+    Every form in the app has a hidden ``_csrf`` field with a secret token.
+    This function checks that the token matches.
     """
-    # Only check POST requests. (No exemption needed for the daemon's
-    # /api/effectief-rooster: that endpoint is GET-only, so it never
-    # reaches this check. The old exemption for it was dead code.)
+    # Only check POST requests (requests that send or change something). The
+    # daemon's /api/effectief-rooster needs no exception: it only answers GET
+    # requests (requests that just read), so it never gets here. An older
+    # exception for it did nothing and was removed.
     if request.method != "POST":
         return
-    # Accept both form field (UI forms) and header (JSON API from settings.html).
+    # Accept the token as a form field (the forms on the pages) and as a header
+    # (the requests from settings.html, which send JSON: the text format this
+    # app uses for its data).
     sess_token = session.get("csrf", "")
     form_token = request.form.get("_csrf") or request.headers.get("X-CSRF-Token", "")
-    # compare_digest instead of != : a plain string comparison stops
-    # at the first character that differs, so comparing "abc..." to
-    # "abd..." is a tiny bit faster than comparing it to "abc...".
-    # An attacker who measures response times very precisely could
-    # in theory use that to guess the token character by character.
-    # compare_digest always takes the same amount of time no matter
-    # where the difference is. Standard fix, costs nothing.
+    # compare_digest instead of != : a normal comparison stops at the first
+    # letter that differs, so a wrong token that starts with the right letters
+    # takes a tiny bit longer to reject. An attacker who measures the response
+    # times very precisely could in theory use that to guess the token letter
+    # by letter. compare_digest always takes the same time, wherever the
+    # difference is. A standard fix that costs nothing.
     if not sess_token or not form_token or not hmac.compare_digest(form_token, sess_token):
         return "CSRF token invalid or missing", 400
 
 
 @app.after_request
 def _security_headers(resp):
-    """Add defensive HTTP headers to every response.
+    """Add protective HTTP headers to every response.
 
-    Done in Flask rather than in the Nginx config so they also apply
-    on installs that front the app differently (or not at all, when
-    running the dev server). setdefault, not assignment: a route that
-    deliberately sets its own value wins.
+    Headers are extra lines of information that are sent along with a page. We
+    set them here in Flask and not in the nginx settings, so they also work on
+    installs without nginx (for example the test server). setdefault instead of
+    a plain assignment: when a page sets its own value on purpose, that value
+    wins.
 
-    - X-Content-Type-Options: nosniff — stops browsers from guessing
-      ('sniffing') content types, e.g. treating an uploaded file as
-      HTML/JS because it happens to start with '<'.
-    - X-Frame-Options: SAMEORIGIN — the app has no reason to be
-      embedded in an iframe (a page shown inside another page) on
-      some other site. Blocks 'clickjacking': a trick where an
-      attacker's page puts our page invisibly on top of a harmless-
-      looking button, so your click lands on our page without you
-      knowing.
-    - Referrer-Policy: same-origin — when you click a link, browsers
-      normally tell the next site which page you came from. Our URLs
-      can contain rooster names and ?next= paths; no need to share
-      those with external sites if someone ever puts an outbound
-      link in a template.
+    - X-Content-Type-Options: nosniff. Stops browsers from guessing
+      ('sniffing') what kind of file they got, for example treating an uploaded
+      file as a web page with code in it, just because it starts with '<'.
+    - X-Frame-Options: SAMEORIGIN. Other websites may not show our pages inside
+      their own page (in an iframe). That blocks 'clickjacking': a trick where
+      an attacker's page puts our page invisibly on top of a harmless-looking
+      button, so your click lands on our page without you knowing.
+    - Referrer-Policy: same-origin. When you click a link, browsers normally
+      tell the next site which page you came from. Our web addresses can
+      contain rooster names and ?next= paths; there is no need to share those
+      with other sites if someone ever adds a link to an outside site.
 
-    A Content-Security-Policy is deliberately NOT set here: the
-    templates use inline <script> and <style> blocks, so a useful
-    CSP needs nonces or a refactor first. A CSP with 'unsafe-inline'
-    everywhere would add noise, not protection.
+    A Content-Security-Policy (CSP: a list of rules for which scripts and
+    styles a page may use) is deliberately NOT set here. The templates have
+    <script> and <style> blocks inside the page, so a useful CSP needs extra
+    work first. A CSP that allows everything anyway would only add noise, not
+    protection.
     """
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
@@ -494,12 +527,11 @@ def forbidden(_e):
     the page they requested. For example, a user without the 'roosters'
     tab gets a 403 when they try to open /roosters.
     """
-    # Replaces Flask's default plain-text 403 page with a templated
-    # one that fits the rest of the UI. Triggered by abort(403) in
-    # tab_required / admin_page_required when the visitor is logged
-    # in but lacks the required tab/role. Anonymous visitors are
-    # redirected to /login by those decorators, so this handler only
-    # fires for authenticated users hitting a wall.
+    # Replaces Flask's plain 403 page with a styled one that fits the rest of
+    # the site. abort(403) in tab_required or admin_page_required shows it when
+    # the visitor is logged in but lacks the tab or role. Visitors who are not
+    # logged in are sent to /login by those functions, so this page only shows
+    # for logged-in users who are not allowed in.
     from flask import render_template
     return render_template("403.html"), 403
 
@@ -544,41 +576,40 @@ def save_json(path, obj):
 
 @contextmanager
 def locked_json(path, default):
-    """Read-modify-write a JSON state file under an exclusive lock.
+    """Read, change and save a JSON data file, while no one else may touch it.
 
-    Why this exists: save_json() writes atomically (tmp + os.replace),
-    but the typical request flow is load -> mutate -> save. Two
-    concurrent requests can both load the same state, each mutate
-    their own copy, and both save. The second one overwrites the
-    first, silently losing an update. With Gunicorn at 2 workers x
-    4 threads that race condition (when two operations happen at
-    almost the same moment and step on each other) is real: two
-    people clicking 'add moment' at the same time can lose one of
-    the moments.
+    Why this exists: save_json() always writes a complete file (see above), but
+    a page usually does three steps: read the file, change the data, save it.
+    Two requests at the same moment can both read the same data, each change
+    their own copy, and both save. The second save then overwrites the first,
+    and one change is lost without any error. Gunicorn runs 2 workers with 4
+    threads each (so up to 8 requests at the same time), so this "race
+    condition" (two actions at almost the same moment that get in each other's
+    way) really happens: two people clicking 'Moment toevoegen' at the same
+    time could lose one of the moments.
 
-    Usage:
-        with locked_json(ROOSTERS_PATH, default_roosters_obj()) as (data, save):
-            data["new"] = []
-            save(data)
+    How to use it:
 
-    The lock is released when the with-block exits, whether or not
-    save() was called. If validation fails, just return without calling
-    save() and the file is untouched.
+            with locked_json(ROOSTERS_PATH, default_roosters_obj()) as (data, save):
+                data["new"] = []
+                save(data)
 
-    Implementation notes:
-    - We lock a separate `.lock` file that sits next to the data file,
-      rather than the data file itself. Reason: save_json() swaps in
-      a whole new file via os.replace(), and a lock taken on the old
-      file would quietly keep pointing at the replaced, now-orphaned
-      version. The sidecar file never gets replaced, so the lock
-      stays meaningful.
-    - fcntl.flock is 'advisory': it doesn't physically prevent
-      writing, it only blocks other code that also asks for the lock
-      first. That's fine here — all writers go through this helper,
-      so everyone asks.
-    - The lock works between threads in one worker AND between the
-      separate Gunicorn worker processes, which is exactly the mix
-      we have in production.
+    The lock (a "do not touch" sign) is removed when the with-block ends,
+    whether or not save() was called. If a check fails, just return without
+    calling save() and the file stays as it was.
+
+    Notes on how it works:
+    - We lock a separate `.lock` file next to the data file, not the data file
+      itself. Reason: save_json() puts a whole new file in place with
+      os.replace(). A lock on the old file would then still point to the old
+      version, which is no longer used. The `.lock` file is never replaced, so
+      the lock keeps working.
+    - fcntl.flock is a lock "on trust": it does not physically stop writing; it
+      only makes other code wait that also asks for the lock first. That is
+      fine here, because all code that writes these files goes through this
+      helper.
+    - The lock works between threads inside one worker AND between the separate
+      Gunicorn workers, which is exactly the mix we have on the school machine.
     """
     os.makedirs(os.path.dirname(path), exist_ok=True)
     lock_path = path + ".lock"
@@ -588,9 +619,11 @@ def locked_json(path, default):
         data = load_json(path, default)
 
         def _save(new_data):
-            # Caller passes the data they want persisted, so reassigning
-            # `data = ...` inside the with-block still works. If they
-            # mutate in place, just call save(data).
+            """Save ``new_data`` to the data file (only inside the with-block).
+            """
+            # The caller passes the data to save, so writing `data = ...`
+            # inside the with-block also works. If they change the data in
+            # place, they just call save(data).
             save_json(path, new_data)
 
         yield data, _save
@@ -601,7 +634,10 @@ def locked_json(path, default):
             os.close(lock_fd)
 
 def list_audio():
-    """Show files according to allowed_extensions from Settings."""
+    """Return the names of the sound files in the audio folder, in alphabetical
+    order. Only files whose extension (the end of the name, like .mp3) is
+    allowed in Settings are included.
+    """
     ensure_dirs()
     s = Settings.load()
     allowed_exts = tuple(e.lower() for e in s.allowed_extensions)
@@ -612,44 +648,44 @@ def list_audio():
             files.append(name)
     return files
 
-# Pure helpers extracted to core/ — see imports at the top of this file:
-#   safe_audio_filename, normalize_time, normalize_and_sort_moments,
-#   default_roosters_obj, default_dagplanning_obj, default_standaardweek_obj,
-#   default_weken_uit_obj, weekday_key, iso_week_key,
-#   iso_weeks_with_weekday_in_range, effective_rooster_for_date,
-#   effectieve_rooster_naam_for_date, prune_past_dates, _next_local_midnight
+# Small helper functions moved to core/; see the imports at the top of this
+# file:
+#     safe_audio_filename, normalize_time, normalize_and_sort_moments,
+#     default_roosters_obj, default_dagplanning_obj, default_standaardweek_obj,
+#     default_weken_uit_obj, weekday_key, iso_week_key,
+#     iso_weeks_with_weekday_in_range, effective_rooster_for_date,
+#     effectieve_rooster_naam_for_date, prune_past_dates, _next_local_midnight
 
 
 def next_bell_for_now(now: datetime) -> dict | None:
-    """Return the next-upcoming bell after ``now``, or None if there is none today.
+    """Return the next bell after ``now``, or None if there is no bell left today.
 
-    Used by the public /now page and its companion /api/now endpoint
-    so a screen in the staff room can display "Volgende bel: ... over
-    3:42" without anyone having to log in. Today-only on purpose:
-    showing "next bell at 8:30 tomorrow" on a Friday afternoon would
-    create confusing weekend states. The page handles None as
-    "geen bel meer vandaag".
+    Used by the public /now page and its data address /api/now, so a screen in
+    the staff room can show "Volgende bel: ... over 3:42" without anyone
+    logging in.
 
-    The result dict matches the shape /api/now returns:
-      {
-        "naam":            str   — bell name from the rooster
-        "tijd":            str   — HH:MM or HH:MM:SS, as stored
-        "bestand":         str   — audio filename (so /now could
-                                   prefetch / preview if desired)
-        "seconds_until":   int   — non-negative; 0 means it just hit
-        "datum":           str   — YYYY-MM-DD, useful for sanity in
-                                   tests across midnight rolls
-      }
+    Only today, on purpose: "next bell at 8:30 tomorrow" on a Friday afternoon
+    would be confusing over the weekend. The page shows None as "geen bel meer
+    vandaag".
 
-    Reads the same JSON files /api/effectief-rooster does (no caching
-    between callers) so a planning change in the UI shows up on /now
-    on the next refetch.
+    The result has the same fields that /api/now returns:
+
+        naam:          name of the bell, from the rooster
+        tijd:          HH:MM or HH:MM:SS, as stored
+        bestand:       name of the sound file
+        seconds_until: seconds until the bell, never negative; 0 means now
+        datum:         YYYY-MM-DD, handy in tests around midnight
+
+    It reads the same JSON files as /api/effectief-rooster and remembers
+    nothing between calls, so a change in the planning shows on /now the next
+    time the screen asks for new data.
     """
     d = now.date()
 
-    # Week-off override: if the whole ISO week is marked as "uit"
-    # (vacation week or any week the user toggled off), no bells
-    # ring regardless of the rooster.
+    # A week that is switched off: if the whole week is marked "uit" (a holiday
+    # week, or a week the user switched off), no bell rings, whatever the
+    # rooster says. Weeks are ISO weeks: the week numbers used in the
+    # Netherlands, starting on Monday.
     weken_uit = load_json(WEEKDISABLE_PATH, default_weken_uit_obj())
     if weken_uit.get(iso_week_key(d)):
         return None
@@ -665,19 +701,19 @@ def next_bell_for_now(now: datetime) -> dict | None:
     if not momenten:
         return None
 
-    # Compare HH:MM:SS strings. tijd is "HH:MM" or "HH:MM:SS"; pad
-    # to 8 chars so a moment at "08:30" sorts before "08:30:01".
+    # Compare times as text. tijd is "HH:MM" or "HH:MM:SS"; we make it 8
+    # characters long, so a moment at "08:30" comes before "08:30:01".
     now_tijd = now.strftime("%H:%M:%S")
 
     def _pad(t: str) -> str:
+        """Make a time 8 characters long: "08:30" becomes "08:30:00"."""
         return t if len(t) == 8 else t + ":00"
 
-    # Skip moments with a missing or malformed tijd instead of
-    # crashing the public /now page on them. normalize_and_sort_moments
-    # guarantees clean data on every save through the UI, but a
-    # hand-edited roosters.json shouldn't take the page down — and
-    # compute_upcoming already tolerates the same garbage, so the two
-    # readers stay consistent.
+    # Skip moments with a missing or wrong tijd, instead of letting the public
+    # /now page crash on them. Saving through the web pages always gives clean
+    # data (normalize_and_sort_moments), but someone could edit roosters.json
+    # by hand, and that should not break the page. compute_upcoming also skips
+    # such moments, so both give the same answers.
     valid = [
         m for m in momenten
         if TIME_RE.match((m.get("tijd") or "").strip())
@@ -686,14 +722,14 @@ def next_bell_for_now(now: datetime) -> dict | None:
     if not upcoming:
         return None
 
-    # momenten is already sorted by tijd, but be defensive — a future
-    # change to normalize_and_sort_moments could regress that.
+    # momenten is already sorted by time, but we don't rely on it: a later
+    # change to normalize_and_sort_moments could break that.
     upcoming.sort(key=lambda m: _pad(m["tijd"]))
     nxt = upcoming[0]
 
-    # Compute seconds_until from a real datetime to avoid hand-rolling
-    # arithmetic across the HH:MM/HH:MM:SS variants. int() can't fail:
-    # TIME_RE pinned the format above.
+    # Calculate seconds_until with a real date and time, instead of doing our
+    # own sums for the HH:MM and HH:MM:SS forms. int() cannot fail here:
+    # TIME_RE has already checked the format above.
     h, mn, *rest = _pad(nxt["tijd"]).split(":")
     sec = int(rest[0]) if rest else 0
     bell_dt = datetime.combine(d, time(int(h), int(mn), sec))
@@ -734,20 +770,23 @@ def log_event(ev_type: str, data: dict):
         print(f"[WARN] log_event failed: {e}")
 
 def read_events(limit=200, max_bytes=256_000):
-    # Read the last 'limit' events from EVENTS_LOG_PATH without reading the entire file.
-    # max_bytes determines how many bytes from the end we look at.
+    """Return the last ``limit`` events from the log file, without reading the
+    whole file.
+
+    Only the last ``max_bytes`` bytes of the file are read: the log can grow
+    large, and the Logboek page only needs the newest lines.
+    """
     try:
         with open(EVENTS_LOG_PATH, "rb") as f:
             f.seek(0, os.SEEK_END)
             size = f.tell()
             start = max(0, size - max_bytes)
-            # Peek at the byte just before `start`. If it is a newline,
-            # the chunk begins exactly on a line boundary and the first
-            # line is complete. Otherwise we landed mid-line and must
-            # drop the first (truncated) line. Without this peek, the
-            # old code unconditionally dropped the first line whenever
-            # start > 0, silently losing a valid record whenever the
-            # window happened to align with a newline.
+            # Look at the byte just before `start`. If it is a newline (the
+            # end-of-line character), our piece of the file starts exactly at
+            # the beginning of a line, so the first line is complete. Otherwise
+            # we started in the middle of a line and must skip that first,
+            # incomplete line. Older code always skipped the first line, and so
+            # sometimes lost a complete line.
             prev_is_newline = False
             if start > 0:
                 f.seek(start - 1)
@@ -797,10 +836,10 @@ def compute_upcoming(limit=20):
         wk_key = iso_week_key(day)
         if not weken_uit.get(wk_key):
             d_iso = day.isoformat()
-            # Route via the single helper so we honour explicit silence
-            # overrides (None in dagplanning) — without this, a day that
-            # the user silenced via '— geen bel —' would still appear in
-            # the upcoming-bells list.
+            # Use the one shared helper, so a day that the user silenced on
+            # purpose ('— geen bel —' in the agenda, stored as None in
+            # dagplanning) is respected. Without it, such a day would still
+            # show up in the list of upcoming bells.
             rname = effectieve_rooster_naam_for_date(day, dagplanning, standaardweek)
             moments = roosters.get(rname, []) if rname else []
             for m in moments:
@@ -826,21 +865,22 @@ def compute_upcoming(limit=20):
 
 
 # ---------- Blueprints ----------
-# Every route in the app now lives in a blueprint under blueprints/:
-#   blueprints/auth.py        — /login, /logout
-#   blueprints/agenda.py      — /agenda, /agenda/import-vakanties, /agenda/refresh-vakanties
-#   blueprints/geluiden.py    — /audio/<file>, /geluiden, /geluiden/{upload,play,delete}
-#   blueprints/monitoring.py  — /, /logs, /healthz, /now, /api/now, /api/effectief-rooster
-#   blueprints/roosters.py    — /roosters/*, /standaardweek
-#   blueprints/settings.py    — /settings, /api/settings (GET + POST)
+# Every page of the app lives in a blueprint (a group of related pages in their
+# own file) under blueprints/:
+#     blueprints/auth.py        - /login, /logout
+#     blueprints/agenda.py      - /agenda, /agenda/import-vakanties, /agenda/refresh-vakanties
+#     blueprints/geluiden.py    - /audio/<file>, /geluiden, /geluiden/{upload,play,delete}
+#     blueprints/monitoring.py  - /, /logs, /healthz, /now, /api/now, /api/effectief-rooster
+#     blueprints/roosters.py    - /roosters/*, /standaardweek
+#     blueprints/settings.py    - /settings, /api/settings (GET + POST)
 #
-# Registering at the bottom of the file means webinterface is fully
-# defined (all module-level constants and helpers exist) before each
-# blueprint module imports it back. That avoids partial-import
-# surprises like 'AttributeError: module has no attribute AUDIO_DIR'.
+# We register them at the bottom of this file, so everything above (all
+# settings and helpers) exists before a blueprint file imports this file. That
+# avoids errors from a half-loaded file, like 'AttributeError: module has no
+# attribute AUDIO_DIR'.
 #
-# _apply_settings_payload is also re-imported here for backwards
-# compatibility: tests import it as ``webinterface._apply_settings_payload``.
+# _apply_settings_payload is imported here again so older tests can still use
+# it as ``webinterface._apply_settings_payload``.
 from blueprints.agenda import agenda_bp  # noqa: E402
 from blueprints.auth import auth_bp  # noqa: E402
 from blueprints.gebruikers import gebruikers_bp  # noqa: E402
@@ -861,62 +901,62 @@ app.register_blueprint(roosters_bp)
 app.register_blueprint(settings_bp)
 
 
-# ---------- User store bootstrap ----------
-# Pre-multi-user installs only had SCHOOLBELL_WEB_USER and
-# SCHOOLBELL_WEB_PWHASH in /etc/schoolbell/web.env. From this commit
-# onwards the canonical source of truth is data/users.json, with the
-# env vars demoted to a seed for the very first start.
+# ---------- Setting up the list of users ----------
+# Older installs (from before there could be more users) only had
+# SCHOOLBELL_WEB_USER and SCHOOLBELL_WEB_PWHASH in /etc/schoolbell/web.env. Now
+# data/users.json is the one place where users are stored. The environment
+# variables are only used to make the very first user.
 #
-# We can't call bootstrap_from_env() at module import time: tests
-# monkeypatch core.users.USERS_PATH in their fixtures, and that has
-# to happen *before* the bootstrap writes anything. Hooking into
-# before_request keeps the patch order correct (fixture sets up,
-# test triggers a request, bootstrap then sees the tmp path).
+# We can't call bootstrap_from_env() as soon as this file is loaded. The tests
+# first point core.users.USERS_PATH to a temporary file (with monkeypatch, a
+# pytest tool that swaps a value during a test), and that has to happen
+# *before* anything is written. Running it before each request keeps the right
+# order: the test prepares, the test sends a request, and only then the user
+# list is set up, in the temporary file.
 #
-# bootstrap_from_env() is idempotent (fast-path read, then locked
-# re-check), so calling it on every request is cheap once the store
-# has been seeded.
+# bootstrap_from_env() can safely run many times: it first does a quick read,
+# and only takes the lock when something needs doing. So calling it on every
+# request costs almost nothing once the first user exists.
 from core import users as _users  # noqa: E402
 
 @app.before_request
 def _bootstrap_users():
-    """Seed the user store from environment variables on the very first request.
+    """Create the first user from environment variables, on the very first
+    request.
 
-    On a fresh install, no ``users.json`` file exists yet. This function
-    checks whether the file is empty and, if so, creates the first admin
-    account from the ``SCHOOLBELL_WEB_USER`` and ``SCHOOLBELL_WEB_PWHASH``
-    environment variables. After that it does nothing (fast no-op).
+    On a fresh install, no ``users.json`` file exists yet. This function checks
+    whether the file is empty and, if so, creates the first admin account from
+    the ``SCHOOLBELL_WEB_USER`` and ``SCHOOLBELL_WEB_PWHASH`` environment
+    variables. After that it returns almost immediately.
     """
     _users.bootstrap_from_env(ADMIN_USER, ADMIN_HASH)
 
 
 @app.before_request
 def _refresh_user_permissions():
-    """Sync the session's rol/tabs with users.json on every request.
+    """Update the role and tabs in the session from users.json, on every request.
 
-    Login used to cache rol and tabs in the session cookie, with the
-    documented trade-off that permission changes only took effect
-    after the user logged back in. The nasty edge of that trade-off:
-    a *deleted* user kept full access until their cookie expired
-    (up to 30 minutes). This hook closes both gaps — an admin's
-    change to a user's role or tabs applies on that user's very next
-    request, and a deleted user's session dies immediately.
+    Before, the login stored the role and tabs in the session cookie, and a
+    change only took effect after the user logged in again. Worse: a *deleted*
+    user kept full access until their cookie ran out (up to 30 minutes). This
+    function fixes both: when an admin changes a user's role or tabs, it counts
+    from that user's very next request, and a deleted user's session ends right
+    away.
 
-    Cost: one read of users.json per authenticated request. The file
-    is a few hundred bytes and the operating system keeps recently
-    read files in memory anyway, so this is far cheaper than the
-    template render that follows. The session
-    is only written back when something actually changed, so we
-    don't emit a Set-Cookie header on every response.
+    Cost: users.json is read once per request from a logged-in user. The file
+    is only a few hundred bytes, and the operating system keeps recently read
+    files in memory anyway, so this costs far less than building the page that
+    follows. The session is only saved back when something really changed, so
+    the browser does not get a new cookie with every page.
     """
     username = session.get("user")
     if not username:
         return
     rec = _users.get_user(username)
     if rec is None:
-        # User was deleted (or users.json was reset): kill the
-        # session. The tab/admin decorators then treat the request
-        # as anonymous and redirect to /login.
+        # The user was deleted (or users.json was reset): end the session. The
+        # checks for tabs and admin rights then see a visitor who is not logged
+        # in, and send them to /login.
         session.clear()
         return
     rol = rec.get("rol", "gebruiker")
@@ -927,23 +967,24 @@ def _refresh_user_permissions():
         session["tabs"] = tabs
 
 
-# ---------- Dev server ----------
-# The previous version of this block also pre-created roosters.json,
-# dagplanning.json, standaardweek.json and weken_uit.json with empty
-# defaults. That bootstrap was dead in production: Gunicorn never runs
-# `__main__`, it imports the app object. So in production the files
-# only existed after the first save anyway. Removed because:
+# ---------- Test server ----------
+# An older version of this block also made empty roosters.json,
+# dagplanning.json, standaardweek.json and weken_uit.json files. On the school
+# machine that never ran: Gunicorn does not run `__main__`, it only loads the
+# app. So there the files were only made by the first save anyway. We removed
+# it because:
 #
-#   1. load_json() already returns the right default when the file
-#      is missing, so the routes work fine without the files.
-#   2. Hoisting the bootstrap to module level would also fire on
-#      every `import webinterface` (including from pytest), creating
-#      stray files in the project's data/ folder.
+# 1. load_json() already returns the right default when a file is missing, so
+#    the pages work without the files.
+# 2. Moving that code to the top level of this file would run it on every
+#    `import webinterface` (also from pytest), leaving stray files in the
+#    project's data/ folder.
 #
-# Net result: missing JSON state files are handled lazily everywhere.
-# First save by any route creates the file (atomically via tmp+
-# os.replace).
+# Result: a missing data file is fine everywhere. The first save creates it
+# (safely, via a temporary file and os.replace).
 if __name__ == "__main__":
-    # Production runs through Gunicorn (see install.sh / systemd unit);
-    # this block only runs `python3 webinterface.py` for local hacking.
+    # On the school machine the app runs through Gunicorn (see install.sh and
+    # the systemd service file; systemd starts programs when the computer
+    # starts). This block is only for running `python3 webinterface.py` on your
+    # own computer, while you work on the code.
     app.run(host="127.0.0.1", port=5000) #, ssl_context=("certs/cert.pem", "certs/key.pem"))

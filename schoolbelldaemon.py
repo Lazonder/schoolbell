@@ -1,37 +1,50 @@
 #!/usr/bin/env python3
+"""The daemon: the background program that rings the bells.
+
+It runs all the time (systemd starts it when the computer starts). Every few
+seconds it asks the web app for today's bell schedule, plans the bells with the
+`schedule` library, and plays the sounds with pygame at the right moments. It
+also writes a heartbeat file (so the web app can show that it is alive), and
+refreshes the school holiday data about once a month.
+"""
+
 import os, sys, json, threading, signal, time
 from datetime import datetime, timezone, date, time as dtime, timedelta
 import requests         # pip install requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 import schedule         # pip install schedule
-import pygame           # pip install pygame
+import pygame           # pip install pygame-ce (imported as pygame)
 from core.audio_files import _watch_stop_flag
 from settings_store import CONFIG_PATH, Settings
 
-# === Paths / constant values ===
-# Priority: SCHOOLBELL_BASE_DIR env var. Fallback: directory containing this
-# file itself. Previously hardcoded "/home/pi/schoolbell".
+# === Paths and fixed values ===
+# First choice: the SCHOOLBELL_BASE_DIR environment variable (a setting that is
+# given to the program from outside). Otherwise: the folder this file is in.
+# This used to be fixed to "/home/pi/schoolbell".
 BASE_DIR = os.environ.get("SCHOOLBELL_BASE_DIR") or os.path.dirname(os.path.abspath(__file__))
 AUDIO_DIR = os.path.join(BASE_DIR, "static", "geluiden")
 DATA_DIR = os.path.join(BASE_DIR, "data")
 EVENTS_LOG_PATH = os.path.join(DATA_DIR, "events.jsonl")
 VAKANTIES_PATH = os.path.join(DATA_DIR, "vakanties.json")
-# State for the August 1 auto-refresh: tracks last attempt + outcome
-# so we (a) don't refresh more than once per calendar year, and (b)
-# can still see in the UI/log when the last successful refresh was.
+# State of the automatic refresh of the holiday data, in a small JSON file
+# (JSON: the text format of the data files): when we last tried, and whether it
+# worked. With it we (a) don't try too often, and (b) can still show on the
+# website and in the log when the last successful refresh was.
 VAKANTIES_FETCH_STATE_PATH = os.path.join(DATA_DIR, "vakanties_fetch_state.json")
-# Tiny "I'm alive" file the daemon updates every poll iteration. The
-# webinterface reads it to show a green/red dot in the header so the
-# admin can see at a glance whether the daemon is still running. The
-# file is intentionally lightweight (one ISO timestamp) so the write
-# cost is negligible even when poll_interval_sec is set low.
+# Tiny "I'm alive" file that the daemon (this program: it runs in the
+# background and rings the bells) writes again on every round of its check
+# loop. The web app reads it to show a green or red dot in the header, so the
+# admin can see at a glance whether the daemon still runs. The file only holds
+# one time stamp, so writing it costs almost nothing, even when
+# poll_interval_sec (how often we check) is set low.
 DAEMON_HEARTBEAT_PATH = os.path.join(DATA_DIR, "daemon_heartbeat.json")
-# Stop flag: the Stop button on the geluiden page touches this file.
-# speel_bel() starts a watcher thread per playback that stops the
-# mixer when the flag's mtime is newer than the playback start —
-# same mechanism the web workers use for test sounds. See
-# core/audio_files.py for the full story.
+# Stop flag: the Stop button on the Geluiden page touches this file (gives it a
+# new time stamp). For every bell, speel_bel() starts a watcher thread (a small
+# task that runs alongside the rest of the program). It stops the sound when
+# the flag's time stamp is newer than the moment the sound started. The web app
+# uses the same trick for test sounds. See core/audio_files.py for the full
+# story.
 STOP_FLAG_PATH = os.path.join(DATA_DIR, "stop_playback")
 
 # === Settings (can be reloaded) ===
@@ -39,26 +52,28 @@ settings = Settings.load()
 print("[BOOT] Polling interval (sec):", settings.poll_interval_sec)
 stop_event = threading.Event()
 
-# Debug flag for extra verbose logging (e.g. 'No changes in day schedule'
-# on every poll). Default off to keep journalctl clean.
+# Debug switch for extra log messages (for example 'No changes in day schedule'
+# on every check). Off by default, to keep journalctl (the system log of Linux)
+# clean.
 DEBUG = os.getenv("SCHOOLBELL_DAEMON_DEBUG", "0").strip().lower() in ("1", "true", "yes", "on")
 
-# Wait this long before retrying after a fetch error. Was 5 minutes,
-# which is fine for mid-day recovery but too long at boot: if the
-# daemon starts shortly before the first scheduled bell and the very
-# first API call fails (e.g. nginx isn't ready yet), waiting 5 minutes
-# could mean missing that first bell entirely. 1 minute gives us 5
-# tries inside that 5-minute window. Enough recovery time without
-# missing the next scheduled moment.
+# Wait this long before trying again after a failed fetch. It used to be 5
+# minutes. That is fine during the day, but too long right after the computer
+# starts: if the daemon starts just before the first bell and the very first
+# request fails (for example because nginx is not ready yet), waiting 5 minutes
+# could mean missing that first bell. 1 minute gives 5 tries in those 5
+# minutes: enough time to recover, without missing the next bell.
 BACKOFF_ON_ERROR = 60          # seconds
 
 API_BASE = os.getenv("API_BASE", "http://127.0.0.1:5000")
 API_USER = os.getenv("SCHOOLBELL_WEB_USER")
-API_PASS = os.getenv("SCHOOLBELL_WEB_PASS")  # must be plaintext; daemon logs in to the web API
+API_PASS = os.getenv("SCHOOLBELL_WEB_PASS")  # plain password (not a hash): the daemon logs in
 
-# Hard fail if credentials are missing. Otherwise _http.auth = (None, None),
-# which causes requests to raise a cryptic traceback on first call. systemd
-# gets a clear message in the log and restart loops are easier to diagnose.
+# Stop right away if the login details are missing. Otherwise _http.auth would
+# be (None, None), and the first request would end with an unclear error
+# message. This way systemd (the part of Linux that starts the daemon) gets a
+# clear message in the log, and a daemon that keeps restarting is easier to
+# understand.
 if not API_USER or not API_PASS:
     print(
         "[FATAL] SCHOOLBELL_WEB_USER and/or SCHOOLBELL_WEB_PASS not set. "
@@ -67,26 +82,32 @@ if not API_USER or not API_PASS:
     )
     sys.exit(1)
 
-# --- HTTP session (auth + TLS verification) ---
-# Default: requests validates the TLS cert against the system CA bundle.
-# This only matters if API_BASE points to https; for http (install.sh
-# default: http://127.0.0.1:5000) verify does nothing. If someone later
-# uses a self-signed cert, they can set SCHOOLBELL_API_VERIFY_TLS=0.
-# DO NOT disable for production HTTPS.
+# --- HTTP session (login + TLS check) ---
+# HTTP is the language browsers and web servers speak; the session keeps the
+# login and the connection between requests. By default, requests checks the
+# TLS certificate against the list of trusted certificates on this computer
+# (TLS is the encryption behind https; the certificate proves that the server
+# is who it says it is). This only matters if API_BASE starts with https. With
+# http (the install.sh default: http://127.0.0.1:5000) the check does nothing.
+# If someone later uses a self-made (self-signed) certificate, they can set
+# SCHOOLBELL_API_VERIFY_TLS=0. DO NOT switch the check off for a real https
+# setup.
 _http = requests.Session()
 _http.auth = (API_USER, API_PASS)
 
-# Retry a failed GET once or twice before giving up. Background: the
-# session keeps its connection to Gunicorn open between polls
-# ("keep-alive"), so it doesn't have to set up a new one every two
-# seconds. Gunicorn closes a connection that has been idle for 2
-# seconds (its default keep-alive time). With poll_interval_sec = 2
-# the daemon sometimes sends its next request at the exact moment
-# Gunicorn closes the connection. The request then fails with
-# "Remote end closed connection without response" and the poller
-# waits BACKOFF_ON_ERROR (60 s) before trying again. A quick retry
-# over a fresh connection fixes this. Only GET is retried: fetching
-# the schedule twice is harmless.
+# Retry a failed GET request (a request that only reads) once or twice before
+# giving up.
+#
+# Background: the session keeps its connection to Gunicorn (the program that
+# runs the web app) open between checks ("keep-alive"), so it doesn't have to
+# set up a new connection every two seconds. Gunicorn closes a connection that
+# has done nothing for 2 seconds (its standard keep-alive time). With
+# poll_interval_sec = 2 the daemon sometimes sends its next request at the
+# exact moment Gunicorn closes the connection. The request then fails with
+# "Remote end closed connection without response", and the check loop waits
+# BACKOFF_ON_ERROR (60 s) before it tries again. A quick retry over a new
+# connection fixes this. Only GET is retried: fetching the schedule twice does
+# no harm.
 _retry = Retry(
     total=2,
     connect=2,
@@ -98,38 +119,39 @@ _http.mount("http://", HTTPAdapter(max_retries=_retry))
 _http.mount("https://", HTTPAdapter(max_retries=_retry))
 if os.getenv("SCHOOLBELL_API_VERIFY_TLS", "1").strip().lower() in ("0", "false", "no", "off"):
     _http.verify = False
-    # Suppress the InsecureRequestWarning that requests otherwise logs per call.
+    # The TLS check is off: hide the InsecureRequestWarning that requests would
+    # otherwise print for every request.
     import urllib3
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
     print("[WARN] TLS verification is DISABLED (SCHOOLBELL_API_VERIFY_TLS=0).", file=sys.stderr)
 
-# --- Hot-reload flag ---
+# --- Reload switch (reload the settings without restarting) ---
 _reload_settings = False
 
 
 def _config_mtime() -> float | None:
-    """Modification time of config.json, or None when it's missing.
+    """Return the time config.json was last changed, or None when it is missing.
 
-    The 'mtime' is a timestamp the filesystem keeps for every file:
-    when was this file last changed? Comparing it is a very cheap
-    way to ask "did anyone save new settings?" without reading and
-    parsing the whole file every two seconds.
-
-    Used by the poll loop to detect that the webinterface saved new
-    settings. settings_store.save() writes atomically via tmp +
-    os.replace, and a replace always bumps the file's mtime, so
-    'mtime changed' reliably means 'content may have changed'.
+    The 'mtime' (modification time) is a time stamp the computer keeps for
+    every file: when was this file last changed? Comparing it is a very cheap
+    way to ask "did anyone save new settings?", without reading the whole file
+    every two seconds. The check loop uses it to notice that the web app saved
+    new settings. settings_store.save() always puts a complete new file in
+    place (via a temporary file and os.replace), and that always gives the file
+    a new mtime. So 'mtime changed' reliably means 'the content may have
+    changed'.
     """
     try:
         return os.stat(CONFIG_PATH).st_mtime
     except OSError:
         return None
 def _on_sighup(signum, frame):
-    """Handle the SIGHUP signal from the operating system.
+    """Handle the SIGHUP signal.
 
-    SIGHUP is a signal that an admin can send to ask the daemon to
-    reload its settings without restarting. We just set a flag here;
-    the main loop checks the flag and does the actual reload.
+    A signal is a short message from the operating system to a running program.
+    An admin can send SIGHUP to ask the daemon to reload its settings without
+    restarting. We only set a flag (a yes/no marker) here; the main loop sees
+    the flag and does the actual reload.
     """
     global _reload_settings
     _reload_settings = True
@@ -160,13 +182,13 @@ signal.signal(signal.SIGINT, _on_sigterm)
 
 # --- Heartbeat ----------------------------------------------------------------
 def _write_heartbeat() -> None:
-    """Write the current UTC timestamp to the heartbeat file.
+    """Write the current time to the heartbeat file, in UTC (world time, without a
+    time zone).
 
-    Called once per poller iteration. Intentionally simple (no
-    steps where we write to a tmp file then rename). The reader
-    tolerates missing/corrupt files by treating them as 'no recent
-    heartbeat', and a partially written file gets overwritten on
-    the next iteration.
+    Called once per round of the check loop. Deliberately simple: we write the
+    file directly, without first writing a temporary file. The reader treats a
+    missing or broken file as 'no recent heartbeat', and a half-written file is
+    overwritten in the next round anyway.
     """
     try:
         os.makedirs(DATA_DIR, exist_ok=True)
@@ -176,10 +198,10 @@ def _write_heartbeat() -> None:
         with open(DAEMON_HEARTBEAT_PATH, "w", encoding="utf-8") as f:
             json.dump(payload, f)
     except Exception as e:
-        # Non-fatal: a heartbeat write failure shouldn't kill the bell loop.
+        # Not serious: a failed heartbeat write must not stop the bell loop.
         print(f"[WARN] heartbeat write failed: {e}")
 
-# --- Logging of bell events (UI reads this in Logs) ---
+# --- Logging bell events (the Logboek page reads them) ---
 def log_bell_event(data: dict):
     """Write a bell event to the shared log file (events.jsonl).
 
@@ -198,15 +220,15 @@ def log_bell_event(data: dict):
 
 # === Audio initialization / volume ===
 def init_audio() -> str | None:
-    """Set up the pygame audio system so the computer can play sound files.
+    """Set up the pygame audio system, so the computer can play sound files.
 
-    Called once at startup, and again by speel_bel() when the mixer
-    is not ready yet. If something goes wrong (for example, no audio
-    device is found), we print a warning but do not crash — the
-    daemon keeps running and tries again at the next bell moment.
+    Called once at startup, and again by speel_bel() when the mixer (the part
+    of pygame that plays sound) is not ready yet. If something goes wrong (for
+    example, no sound card is found), we print a warning but do not crash: the
+    daemon keeps running and tries again at the next bell.
 
-    Returns None when the mixer is ready, otherwise the error text,
-    so the caller can put the real reason in the Logboek.
+    Returns None when the mixer is ready, otherwise the error text, so the
+    caller can put the real reason in the Logboek.
     """
     try:
         pygame.mixer.init()
@@ -218,7 +240,7 @@ def init_audio() -> str | None:
         return str(e)
 
 def apply_playback_volume():
-    """Adjust only the pygame playback volume (0.0 .. 1.0)."""
+    """Set only the pygame playback volume (0.0 = silent, 1.0 = full)."""
     try:
         v = max(0, min(100, int(settings.volume_percent))) / 100.0
     except Exception:
@@ -230,7 +252,8 @@ def apply_playback_volume():
         print(f"[WARN] set_volume failed: {e}")
 
 def speel_bel(bestand: str, naam: str = "", tijd: str = ""):
-    """Play an audio file; log ok/error events to events.jsonl."""
+    """Play a sound file, and write 'ok' or 'error' to the log (events.jsonl).
+    """
     pad = os.path.join(AUDIO_DIR, bestand)
     print(f"[BELL] {datetime.now().strftime('%H:%M:%S')} → {pad}")
     if not os.path.exists(pad):
@@ -239,14 +262,14 @@ def speel_bel(bestand: str, naam: str = "", tijd: str = ""):
         log_bell_event({"status": "error", "naam": naam, "tijd": tijd,
                         "bestand": bestand, "message": msg})
         return
-    # Make sure the audio system is ready. The first init_audio() call
-    # runs when the daemon starts, which is usually at boot. At that
-    # moment the sound card may not be usable yet (laptop: nobody has
-    # logged in, so the account has no access to the sound card yet;
-    # Pi: a USB speaker that is detected a few seconds later). Without
-    # this retry the mixer stays 'not initialized' until the daemon is
-    # restarted, and every bell of the day fails. The web interface
-    # already does the same thing for test sounds (_play_via_pygame).
+    # Make sure the audio system is ready. The first init_audio() call runs
+    # when the daemon starts, which is usually when the computer starts. At
+    # that moment the sound card may not be usable yet (laptop: nobody has
+    # logged in, so the account has no access to the sound card yet; Raspberry
+    # Pi: a speaker on a USB port that is only found a few seconds later).
+    # Without this retry the mixer stays 'not initialized' until the daemon is
+    # restarted, and every bell of the day fails. The web app already does the
+    # same for test sounds (_play_via_pygame).
     if not pygame.mixer.get_init():
         err = init_audio()
         if err is not None:
@@ -256,23 +279,24 @@ def speel_bel(bestand: str, naam: str = "", tijd: str = ""):
                             "bestand": bestand, "message": msg})
             return
     try:
-        # Apply volume per playback (in case setting just changed)
+        # Set the volume for every bell (in case the setting just changed).
         apply_playback_volume()
 
         pygame.mixer.music.load(pad)
         started_at = time.time()
         pygame.mixer.music.play()
-        # Watch the stop flag for the duration of this bell so the
-        # Stop button on the geluiden page can cut off a long sound
-        # mid-ring (intercom scenario). Daemon thread; exits by
-        # itself when the sound finishes.
+        # Watch the stop flag while this bell plays, so the Stop button on the
+        # Geluiden page can cut off a long sound halfway (for example an
+        # announcement over the speakers). This is a daemon thread (a helper
+        # task that stops when the program stops); it ends by itself when the
+        # sound is finished.
         threading.Thread(
             target=_watch_stop_flag,
             args=(STOP_FLAG_PATH, started_at),
             name="StopFlagWatcher",
             daemon=True,
         ).start()
-        # Don't block; playback can continue in background.
+        # Don't wait here; the sound keeps playing in the background.
         log_bell_event({"status": "ok", "naam": naam, "tijd": tijd, "bestand": bestand})
     except Exception as e:
         print(f"[ERROR] Playback failed: {e}")
@@ -313,12 +337,12 @@ def _seconds_late(tijd: str, now: datetime) -> float | None:
 
 
 def bel_op_tijd(bestand: str, naam: str = "", tijd: str = "", now: datetime | None = None):
-    """The job that `schedule` runs at a bell moment.
+    """The job (planned task) that the `schedule` library runs at a bell moment.
 
     Rings the bell with speel_bel(), unless the bell is more than
-    MAX_BELL_DELAY_SEC too late. A skipped bell is written to the
-    Logboek with status "missed", so the admin can see what happened.
-    ``now`` can be passed in by tests; normally it is the current time.
+    MAX_BELL_DELAY_SEC too late. A skipped bell is written to the Logboek with
+    status "missed", so the admin can see what happened. ``now`` can be passed
+    in by tests; normally it is the current time.
     """
     if now is None:
         now = datetime.now()
@@ -366,7 +390,7 @@ def cancel_all_jobs():
     print("[INFO] All bell jobs cancelled.")
 
 def plan_job_at(hhmm: str, audio_file: str, label: str = ""):
-    """Schedule a bell moment at HH:MM with optional label (name)."""
+    """Plan a bell at HH:MM, with an optional name (label)."""
     try:
         datetime.strptime(hhmm, "%H:%M")
     except ValueError:
@@ -382,14 +406,13 @@ def plan_job_at(hhmm: str, audio_file: str, label: str = ""):
     print(f"[PLAN] {hhmm} → {audio_file}{lbl}")
 
 def _subtract_minutes(hhmm: str, minutes: int) -> str | None:
-    """Return hhmm minus N minutes as 'HH:MM', or None if it would
-    cross midnight (i.e. land on the previous day).
+    """Return hhmm minus N minutes as 'HH:MM', or None if the result would fall
+    before midnight (on the previous day).
 
-    Returning None on midnight cross is intentional: 'schedule' fires
-    every day at the given time, so a pre-midnight warning would ring
-    on the wrong day. A bell at 00:30 with a 60-min warning is the
-    edge case here — we just skip the warning rather than try to
-    span days.
+    None on purpose: `schedule` rings every day at the given time, so a warning
+    before midnight would ring on the wrong day. Example of this special case:
+    a bell at 00:30 with a warning 60 minutes earlier. We then just skip the
+    warning, instead of trying to work across two days.
     """
     try:
         h, m = hhmm.split(":")
@@ -402,17 +425,19 @@ def _subtract_minutes(hhmm: str, minutes: int) -> str | None:
 
 
 def apply_day_schedule(momenten: list[dict]):
-    """
-    momenten: list of dicts with keys:
-      - tijd: "HH:MM"
-      - naam: display name (optional)
-      - bestand: audio filename
-      - warn_min: int (optional) — N minutes before to ring a warning
-      - warn_bestand: str (optional) — audio file for the warning
+    """Replace all planned bells by the given moments of today.
 
-    Holds _schedule_lock for the entire rebuild so run_pending()
-    in the main thread never observes the half-rebuilt state
-    between the clear and the re-adds.
+    momenten is a list of dicts with these keys:
+
+        tijd:         "HH:MM"
+        naam:         name to show (optional)
+        bestand:      name of the sound file
+        warn_min:     number (optional): ring a warning this many minutes earlier
+        warn_bestand: text (optional): the sound file for the warning
+
+    The whole rebuild holds _schedule_lock, so run_pending() in the main thread
+    never sees the half-finished state between clearing the list and adding the
+    new bells.
     """
     count = 0
     warn_count = 0
@@ -427,10 +452,10 @@ def apply_day_schedule(momenten: list[dict]):
             plan_job_at(t, f, label=nm)
             count += 1
 
-            # Optional warning bell: rings warn_min minutes earlier with
-            # warn_bestand. The web side already validates 1..60 and
-            # filters out half-configured states (only one of the two
-            # set), so we just check both are present here.
+            # Optional warning bell: rings warn_min minutes earlier with the
+            # sound warn_bestand. The web app already checks the range 1..60
+            # and removes half-filled warnings (only one of the two set), so
+            # here we only check that both are there.
             warn_min = m.get("warn_min")
             warn_f = (m.get("warn_bestand") or "").strip()
             if warn_min and warn_f:
@@ -458,10 +483,12 @@ def _local_next_midnight(now: datetime) -> datetime:
     return datetime.combine(tomorrow, dtime(0, 0, 0))
 
 def fetch_effective_schedule() -> dict | None:
-    """
-    Fetch the effective schedule for today via the web interface API.
-    Returns dict with keys: datum, bron, rooster_naam, momenten (list)
-    or None if there is no schedule (HTTP 204 or empty set).
+    """Fetch today's bell schedule from the web app's API (Application Programming
+    Interface: web addresses meant for programs, not for people).
+
+    Returns a dict with the keys datum, bron, rooster_naam and momenten (a
+    list), or None when there are no bells today (HTTP answer 204, "no
+    content", or an empty list).
     """
     try:
         r = _http.get(f"{API_BASE}/api/effectief-rooster",
@@ -487,7 +514,11 @@ def fetch_effective_schedule() -> dict | None:
         raise
 
 def _signature(payload: dict) -> str:
-    """Compact hash based on rooster_naam + momenten."""
+    """A short fingerprint (hash) of rooster_naam and momenten.
+
+    If the fingerprint is the same as last time, the schedule did not change
+    and the planned bells don't need to be rebuilt.
+    """
     import hashlib
     core = {
         "rooster_naam": payload.get("rooster_naam", ""),
@@ -496,31 +527,31 @@ def _signature(payload: dict) -> str:
     s = json.dumps(core, sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
-# === Vakanties refresh cadence ===
-# Refresh the vakanties data when the last successful refresh was
-# more than this many days ago. Picked at ~30 days for two reasons:
-#   1. Rijksoverheid publishes ~5 schooljaren ahead, so a single
-#      missed refresh is never a real problem. The data we have
-#      remains valid for the bulk of the relevant year.
-#   2. Anchoring on a specific date (e.g. August 1) made the trigger
-#      brittle: a network blip or service restart on that one day
-#      would cost us a year. With a rolling 30-day window we get
-#      ~12 chances per year to pick up changes, including the
-#      flip to a new schooljaar that target_schooljaar() does at
-#      Aug 1 (we'll catch the new year on the next monthly cycle).
+# === How often to refresh the holiday data ===
+# Refresh the holiday data when the last successful refresh was more than this
+# many days ago. About 30 days, for two reasons:
+# 1. Rijksoverheid publishes about 5 school years ahead, so one missed refresh
+#    is never a real problem. The data we have stays valid for most of the
+#    year.
+# 2. Using one fixed date (for example August 1) was fragile: a network problem
+#    or a restart on exactly that day would cost us a whole year. With a check
+#    every 30 days we get about 12 chances per year to pick up changes,
+#    including the switch to a new school year that target_schooljaar() makes
+#    on August 1 (the next monthly refresh picks up the new year).
 VAKANTIES_REFRESH_INTERVAL_DAYS = 30
 
-# Minimum time between two refresh *attempts*. Without this, a failed
-# refresh (no network, rijksoverheid.nl down, fresh install without
-# connectivity) would be retried on every poll iteration — at the
-# default poll_interval_sec of 2 that means hammering the site with
-# 5 fetches every 2 seconds until it succeeds. One retry per hour is
-# plenty: the data stays valid for months, so recovery latency is
-# not critical.
+# Minimum time between two refresh *attempts*. Without it, a failed refresh (no
+# network, rijksoverheid.nl down, a new install without internet) would be
+# retried on every round of the check loop. With the standard poll_interval_sec
+# of 2 that would mean bombarding the site with 5 requests every 2 seconds
+# until it works. One try per hour is plenty: the data stays valid for months,
+# so a slower recovery does not matter.
 VAKANTIES_RETRY_MIN_INTERVAL_SEC = 60 * 60  # 1 hour
 
 def _load_vakanties_fetch_state() -> dict:
-    """Read the small JSON state file. Missing/bad file -> empty dict."""
+    """Read the small JSON file with the refresh state. A missing or broken file
+    gives an empty dict.
+    """
     try:
         with open(VAKANTIES_FETCH_STATE_PATH, "r", encoding="utf-8") as f:
             return json.load(f)
@@ -531,8 +562,11 @@ def _load_vakanties_fetch_state() -> dict:
         return {}
 
 def _save_vakanties_fetch_state(state: dict) -> None:
-    """Atomically persist the fetch-state. Same tmp+os.replace pattern
-    as elsewhere: robust against power loss mid-write."""
+    """Save the refresh state safely.
+
+    Same trick as elsewhere: write a temporary file, then put it in place with
+    os.replace. If the power fails halfway, the old file stays intact.
+    """
     try:
         os.makedirs(DATA_DIR, exist_ok=True)
         tmp = VAKANTIES_FETCH_STATE_PATH + ".tmp"
@@ -545,25 +579,23 @@ def _save_vakanties_fetch_state(state: dict) -> None:
         print(f"[WARN] Could not write {VAKANTIES_FETCH_STATE_PATH}: {e}")
 
 def _should_refresh_vakanties_today(today: date, state: dict, now: datetime | None = None) -> bool:
-    """Should we attempt a vakanties refresh on this date?
+    """Should we try to refresh the holiday data now?
 
-    Two rules, both must allow it:
+    Two rules, and both must say yes:
+    1. Last success: refresh only if the last *successful* refresh was
+       VAKANTIES_REFRESH_INTERVAL_DAYS or more ago (or never). A broken or
+       unreadable state file counts as 'never refreshed'.
+    2. Not too often: after any attempt (successful or not), wait at least
+       VAKANTIES_RETRY_MIN_INTERVAL_SEC before trying again. So an install
+       without network, or with the site down, does not retry on every round of
+       the check loop.
 
-    1. Success recency: refresh only if the last *successful* refresh
-       was VAKANTIES_REFRESH_INTERVAL_DAYS or more ago (or never).
-       Corrupt or unparseable state is treated as 'never refreshed'.
-    2. Attempt throttle: after any attempt (success or failure), wait
-       at least VAKANTIES_RETRY_MIN_INTERVAL_SEC before trying again.
-       This keeps a failing install (no network, site down) from
-       retrying on every poll iteration.
+    ``now`` can be passed in by tests; by default it is the current UTC time.
 
-    ``now`` is injectable for tests; defaults to the current UTC time.
-
-    No special-cased calendar date. The schooljaar boundary is
-    handled implicitly: target_schooljaar() flips on August 1, so
-    the next monthly refresh after that automatically picks up
-    the new year. Rijksoverheid publishes 5 years ahead anyway,
-    so we don't need a tight day-of-year anchor.
+    There is no special date in the year. The start of a new school year works
+    by itself: target_schooljaar() switches on August 1, so the next monthly
+    refresh after that picks up the new year. Rijksoverheid publishes 5 years
+    ahead anyway, so we don't need an exact day.
     """
     last_iso = state.get("last_success_at", "")
     if last_iso:
@@ -572,12 +604,12 @@ def _should_refresh_vakanties_today(today: date, state: dict, now: datetime | No
             if (today - last_date).days < VAKANTIES_REFRESH_INTERVAL_DAYS:
                 return False
         except ValueError:
-            # Corrupt timestamp -> treat as never refreshed. Better to
-            # try once than to silently never refresh again.
+            # Broken time stamp: treat it as 'never refreshed'. Better to try
+            # once than to quietly never refresh again.
             pass
 
-    # Attempt throttle. A corrupt/missing last_attempt_at means we
-    # can't prove a recent attempt, so allow the refresh.
+    # Not too often. A broken or missing last_attempt_at means we can't prove
+    # there was a recent attempt, so we allow the refresh.
     attempt_iso = state.get("last_attempt_at", "")
     if not attempt_iso:
         return True
@@ -592,26 +624,27 @@ def _should_refresh_vakanties_today(today: date, state: dict, now: datetime | No
     return (now - last_attempt).total_seconds() >= VAKANTIES_RETRY_MIN_INTERVAL_SEC
 
 def _maybe_refresh_vakanties() -> None:
-    """If we're due for a vakanties refresh, fetch from rijksoverheid.nl
-    and merge into vakanties.json.
+    """If it is time, fetch the holiday data from rijksoverheid.nl and add it to
+    vakanties.json.
 
-    'Due' = 30+ days since last successful refresh, or never refreshed.
+    'Time' means: 30 or more days since the last successful refresh, or never
+    refreshed.
 
-    Fetches the current schooljaar plus 4 ahead (5 years). Per-year
-    failures are independent: if one year 404s, the others still land.
-    Years that previously succeeded but fail this round keep their
-    last-good data via combined_payload(..., previous=...).
+    It fetches the current school year plus the next 4 (5 years). Each year
+    stands on its own: if one year fails (for example error 404, page not
+    found), the others are still saved. A year that worked before but fails
+    this time keeps its last good data (see combined_payload(...,
+    previous=...)).
 
-    'Successful' for state-tracking purposes means at least one
-    schooljaar was fetched and saved. A run where all 5 years fail
-    counts as a failure: state.last_error is set, last_success_at
-    is unchanged, so we'll retry next poll cycle (subject to
-    throttling).
+    For the state file, 'successful' means: at least one school year was
+    fetched and saved. If all 5 years fail, it counts as a failure:
+    state.last_error is filled in, last_success_at stays the same, and we try
+    again in a later round (but not more than once per hour).
     """
     if not settings.vakanties_scrape_enabled:
-        # Master switch is off. Skip silently. The Voorkeuren status
-        # panel surfaces this state to the admin without us needing
-        # to flood the log on every poll.
+        # The main switch is off. Skip quietly. The status box on the
+        # Voorkeuren page already shows this to the admin, so we don't need to
+        # fill the log with it on every round.
         return
 
     today = date.today()
@@ -619,9 +652,9 @@ def _maybe_refresh_vakanties() -> None:
     if not _should_refresh_vakanties_today(today, state):
         return
 
-    # Lazy import keeps beautifulsoup4 out of the daemon's main loop
-    # for users who don't run the refresh (or whose Pi was offline
-    # for more than the refresh interval).
+    # Import here and not at the top (a "lazy import"), so beautifulsoup4 (the
+    # library that reads web pages) is only loaded when a refresh really
+    # happens.
     try:
         import vakanties_fetcher
     except ImportError as e:
@@ -638,7 +671,8 @@ def _maybe_refresh_vakanties() -> None:
     state["last_attempt_at"] = now_iso
     state["last_attempt_schooljaren"] = list(targets)
 
-    # Read existing file (if any) for partial-failure preservation.
+    # Read the existing file (if there is one), so years that fail this time
+    # keep their old data.
     previous = None
     if os.path.exists(VAKANTIES_PATH):
         try:
@@ -651,9 +685,9 @@ def _maybe_refresh_vakanties() -> None:
     successes, failures = vakanties_fetcher.fetch_and_parse_multi(targets)
 
     if not successes:
-        # Total failure: don't touch the file. Record + emit an event
-        # so the UI status panel can show 'last attempt failed' even
-        # though we still have valid data on disk.
+        # Everything failed: leave the file alone. Save the state and write an
+        # event, so the status box can show 'last attempt failed', even though
+        # the data on disk is still valid.
         first_err = failures[0][1] if failures else "unknown"
         state["last_error"] = first_err
         state["last_failed_schooljaren"] = [s for s, _ in failures]
@@ -694,7 +728,7 @@ def _maybe_refresh_vakanties() -> None:
             "message": f"vakanties refresh OK ({len(successes)} years)",
         })
 
-# === Poll loop (with dynamic interval + SIGHUP reload) ===
+# === Check loop (with adjustable interval and reload on SIGHUP) ===
 def schedule_poller_loop():
     """The main loop that keeps the daemon running.
 
@@ -713,18 +747,17 @@ def schedule_poller_loop():
     while not stop_event.is_set():
         now = datetime.now()
 
-        # 0) Heartbeat: signal to the webinterface (and any external
-        # monitor) that we're alive. Done at the top of every iteration
-        # so the timestamp reflects the start of the work, not the end.
-        # Gives the reader a tighter 'how stale is this?' read.
+        # 0) Heartbeat: tell the web app (and any outside monitoring) that
+        # we're alive. Done at the start of every round, so the time stamp
+        # shows when the work started, not when it ended. That gives a more
+        # precise 'how old is this?'.
         _write_heartbeat()
 
-        # 1) Reload settings on SIGHUP or when config.json changed on
-        # disk. The mtime check is what makes the Voorkeuren page work
-        # end-to-end: the webinterface saves config.json, and without
-        # this the daemon would keep playing at the old volume (and
-        # old poll interval) until a manual SIGHUP or restart —
-        # something no admin ever sent.
+        # 1) Reload the settings after SIGHUP, or when config.json changed on
+        # disk. The mtime check is what makes the Voorkeuren page work: the web
+        # app saves config.json, and without this check the daemon would keep
+        # using the old volume (and the old check interval) until someone sent
+        # SIGHUP by hand or restarted it, which no admin ever did.
         config_mtime = _config_mtime()
         if _reload_settings or config_mtime != last_config_mtime:
             try:
@@ -736,15 +769,14 @@ def schedule_poller_loop():
             last_config_mtime = config_mtime
             _reload_settings = False
 
-        # 2) Vakanties refresh check (~monthly). Cheap (one disk
-        # read of a tiny state file plus a date comparison) so doing
-        # it on every poll is fine. The date math gates the actual
-        # network call so it only fires every VAKANTIES_REFRESH_
-        # INTERVAL_DAYS.
+        # 2) Check whether the holiday data needs a refresh (about once a
+        # month). This is cheap (reading one tiny file and comparing dates), so
+        # doing it every round is fine. The date check makes sure the actual
+        # download only happens every VAKANTIES_REFRESH_INTERVAL_DAYS.
         try:
             _maybe_refresh_vakanties()
         except Exception as e:
-            # Defensive: never let a refresh failure kill the bell loop.
+            # Just in case: a failed refresh must never stop the bell loop.
             print(f"[WARN] Unexpected error in _maybe_refresh_vakanties: {e}")
 
         try:
@@ -764,15 +796,17 @@ def schedule_poller_loop():
                 elif DEBUG:
                     print("[DEBUG] No changes in day schedule.")
 
-            # 3) Sleep time: use configured poll_interval_sec,
-            #    but never sleep past midnight to pick up the new schedule in time.
+            # 3) How long to sleep: poll_interval_sec from the settings, but
+            # never past midnight, so the new day's schedule is picked up in
+            # time.
             next_midnight = _local_next_midnight(now)
             to_midnight = max(1, int((next_midnight - now).total_seconds()))
             sleep_s = max(1, min(int(settings.poll_interval_sec), to_midnight))
             stop_event.wait(sleep_s)
 
         except Exception:
-            # Error fetching/parsing -> backoff, but cleanly stoppable
+            # Error while fetching or reading: wait longer before the next try,
+            # but stay stoppable.
             stop_event.wait(BACKOFF_ON_ERROR)
 
 # === Main ===
@@ -791,11 +825,11 @@ def main():
     t = threading.Thread(target=schedule_poller_loop, name="SchedulePoller", daemon=True)
     t.start()
 
-    # Schedule loop (keeps running pending jobs). The lock pairs with
-    # the poller thread's schedule rebuilds; the try/except is a last
-    # line of defence — an unexpected exception here would otherwise
-    # kill the bell loop while the poller thread keeps running,
-    # leaving a daemon that looks alive (heartbeat!) but never rings.
+    # Bell loop: keeps running the planned jobs that are due. The lock works
+    # together with the rebuilds in the poller thread. The try/except is a last
+    # safety net: without it, an unexpected error here would stop the bell loop
+    # while the poller thread keeps going. The daemon would then look alive
+    # (heartbeat!) but never ring.
     while not stop_event.is_set():
         try:
             with _schedule_lock:

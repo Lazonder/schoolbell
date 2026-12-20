@@ -1,22 +1,21 @@
-"""Blueprint for the session-cookie login flow.
+"""Blueprint (a group of related pages) for logging in and out with a session
+cookie.
 
-Two routes:
+Two pages:
 
-  GET/POST /login   — show the form / accept credentials
-  GET/POST /logout  — clear the session cookie
+    GET/POST /login   - show the form / check the login details
+    POST     /logout  - empty the session cookie
 
-The actual credential check lives in :mod:`core.users` (via
-:func:`core.users.verify_user`); this file is only the HTTP wiring
-around it. After a successful login the session carries three keys:
+The real check of the user name and password is in :mod:`core.users`
+(:func:`core.users.verify_user`); this file only connects it to the web pages.
+After a successful login the session holds three values:
 
-  * ``user`` — the lowercased username
-  * ``rol``  — ``"admin"`` or ``"gebruiker"``
-  * ``tabs`` — list of tab keys the user may access, or ``["*"]``
-                for admins
+    * user - the user name, in lower case
+    * rol  - "admin" or "gebruiker"
+    * tabs - list of tabs the user may open, or ["*"] for admins
 
-Logout supports both GET (admin typing /logout into the address bar)
-and POST (the nav-bar form with a CSRF token); both end up doing the
-same ``session.clear()``.
+Logging out only works with POST (the button in the menu, with a CSRF token).
+See logout() for why.
 """
 
 import threading
@@ -45,25 +44,26 @@ from core.auth import (
 auth_bp = Blueprint("auth", __name__)
 
 
-# ---- Login rate limiting ---------------------------------------------
+# ---- Limiting login attempts ---------------------------------------------
 #
-# Simple in-memory throttle against password brute-forcing (a script
-# that tries thousands of passwords one after another until one
-# works). Per client IP we remember the timestamps of recent *failed*
-# attempts; once LOGIN_MAX_FAILURES within LOGIN_WINDOW_SEC are on
-# record, further attempts are refused until the window slides past.
+# A simple block against "brute force": a script that tries thousands of
+# passwords one after another until one works. For every IP address (the number
+# of a computer on the network) we remember the times of recent *failed*
+# attempts. Once there are LOGIN_MAX_FAILURES within LOGIN_WINDOW_SEC, further
+# attempts are refused until the oldest ones are old enough to be forgotten.
 #
-# Deliberately unsophisticated:
-# - In-memory means each Gunicorn worker keeps its own counter, so an
-#   attacker effectively gets (workers x limit) tries. With 2 workers
-#   and 10 tries per 15 min that is still only ~2 guesses/minute —
-#   plenty to stop a dictionary attack on a LAN install, without a
-#   Redis dependency.
-# - Keyed on request.remote_addr, which is the real client IP because
-#   ProxyFix is configured for the Nginx X-Forwarded-For header.
-# - A successful login clears the counter for that IP, so a teacher
-#   who fat-fingers their password twice doesn't lock out the shared
-#   staff-room computer.
+# Kept simple on purpose:
+# - The counts are kept in memory, so each Gunicorn worker (a copy of the web
+#   app) has its own counter, and an attacker effectively gets (workers x
+#   limit) tries. With 2 workers and 10 tries per 15 minutes that is still only
+#   about 2 guesses per minute: plenty to stop someone trying a list of common
+#   passwords on a school network, without needing an extra database program
+#   (like Redis).
+# - We use request.remote_addr, which is the real visitor's IP address, because
+#   ProxyFix reads the X-Forwarded-For header from nginx.
+# - A successful login clears the counter for that IP address, so a teacher who
+#   mistypes their password twice doesn't lock out the shared computer in the
+#   staff room.
 LOGIN_MAX_FAILURES = 10
 LOGIN_WINDOW_SEC = 15 * 60
 
@@ -72,10 +72,10 @@ _failed_logins_lock = threading.Lock()
 
 
 def _login_throttled(ip: str) -> bool:
-    """True when this IP has too many recent failed login attempts.
+    """True when this IP address has too many recent failed login attempts.
 
-    Also prunes expired timestamps for the IP as a side effect, so
-    the dict entry shrinks back once the window slides past.
+    It also removes the times that are too old to count, so the list for this
+    IP address shrinks again over time.
     """
     now = time.monotonic()
     with _failed_logins_lock:
@@ -91,12 +91,14 @@ def _login_throttled(ip: str) -> bool:
 
 
 def _record_failed_login(ip: str) -> None:
-    """Remember one failed attempt; garbage-collect stale IPs."""
+    """Remember one failed attempt, and clean up IP addresses we no longer need.
+    """
     now = time.monotonic()
     with _failed_logins_lock:
         _failed_logins.setdefault(ip, []).append(now)
-        # Bound the dict: drop IPs whose attempts have all expired.
-        # Only bother when the map grows unusually large.
+        # Keep the list from growing forever: remove IP addresses whose
+        # attempts are all too old. Only done when the list gets unusually
+        # long.
         if len(_failed_logins) > 1000:
             for k in list(_failed_logins):
                 if all(now - t >= LOGIN_WINDOW_SEC for t in _failed_logins[k]):
@@ -104,7 +106,7 @@ def _record_failed_login(ip: str) -> None:
 
 
 def _clear_failed_logins(ip: str) -> None:
-    """Forget an IP's failures after a successful login."""
+    """Forget the failed attempts of an IP address after a successful login."""
     with _failed_logins_lock:
         _failed_logins.pop(ip, None)
 
@@ -121,38 +123,38 @@ def login():
     if ui_logged_in():
         return redirect(url_for("agenda.agenda"))
 
-    # Open-redirect defence. Drop unsafe ?next= values silently and
-    # fall back to the default landing page. The pattern below is
-    # the exact one from CodeQL's py/url-redirection documentation:
-    # only accept the value when urlparse reports no scheme and no
-    # netloc, i.e. a plain relative path. Backslashes are stripped
-    # first because browsers treat them like forward slashes but
-    # urlparse does not, so '\evil.example' would otherwise slip
-    # through.
+    # Protection against an "open redirect": a link like
+    # /login?next=https://evil.example that would send you to another website
+    # after logging in. Unsafe ?next= values are quietly dropped, and you go to
+    # the normal start page instead. The check below is exactly the one from
+    # CodeQL's documentation (CodeQL is a tool that checks code for security
+    # problems; see its rule py/url-redirection): only accept the value when
+    # urlparse finds no scheme (like https:) and no website name, so it is a
+    # plain path on our own site. Backslashes are removed first, because
+    # browsers treat them like normal slashes but urlparse does not, so
+    # '\evil.example' would otherwise slip through.
     #
-    # The check is inlined here (rather than hidden in a helper)
-    # so that CodeQL's static analysis sees the sanitizer guard in
-    # the same scope as the redirect() call it protects.
+    # The check is written out here (not in a separate helper function) so that
+    # CodeQL sees the check right next to the redirect() it protects.
     raw_next = request.args.get("next") or request.form.get("next") or ""
     candidate = raw_next.replace("\\", "")
     parsed = urlparse(candidate)
     if candidate and not parsed.scheme and not parsed.netloc:
         next_url = candidate
     else:
-        # No explicit ?next= → bounce through the bare site root.
-        # monitoring.home then redirects the user to their first
-        # accessible tab. Previously this defaulted to /roosters,
-        # which 403'd for any user without the "roosters" tab — fine
-        # for the single-admin world, broken now that we support
-        # restricted-access users.
+        # No ?next= given: go to the main address of the site. monitoring.home
+        # then sends the user to the first tab they may open. This used to be
+        # /roosters, which gave error 403 for every user without the "roosters"
+        # tab: fine when there was only one admin, but wrong now that users can
+        # have limited access.
         next_url = url_for("monitoring.home")
 
     if request.method == "POST":
         ip = request.remote_addr or "?"
         if _login_throttled(ip):
-            # Don't even check the password: that's the whole point.
-            # The message stays vague on purpose (no "N minutes left")
-            # so the throttle leaks as little as possible.
+            # Don't even check the password: that's the whole point. The
+            # message is vague on purpose (no "N minutes left"), so it tells an
+            # attacker as little as possible.
             flash(_("Te veel mislukte pogingen. Probeer het later opnieuw."))
             return render_template(
                 "login.html",
@@ -162,33 +164,30 @@ def login():
                 tab=None,
             ), 429
 
-        # Normalize the username to lowercase: the user store is
-        # case-insensitive, so "Alice" and "alice" are the same
-        # account. Trimming whitespace handles accidental space
-        # before/after when typing.
+        # Make the user name lower case: the user list doesn't care about
+        # capitals, so "Alice" and "alice" are the same account. Removing
+        # spaces at the start and end helps when someone types a space by
+        # accident.
         u = (request.form.get("username") or "").strip().lower()
         p = request.form.get("password") or ""
         user = users_mod.verify_user(u, p)
         if user is not None:
             _clear_failed_logins(ip)
-            # Close 'session fixation': an attack where someone plants
-            # a session cookie they know in your browser *before* you
-            # log in, hoping the site keeps using it afterwards — then
-            # their copy of the cookie is logged in too. Defence:
-            # discard everything that was in the session before login
-            # (including the CSRF token that was already generated on
-            # the login page), so any planted cookie is immediately
-            # worthless. get_csrf_token() then generates a fresh token
-            # on the first next render.
+            # Stop 'session fixation': an attack where someone puts a session
+            # cookie they know into your browser *before* you log in, hoping
+            # the site keeps using it afterwards. Then their copy of the cookie
+            # would be logged in too. Defence: throw away everything that was
+            # in the session before the login (including the CSRF token made on
+            # the login page), so a planted cookie is worthless right away.
+            # get_csrf_token() then makes a new token for the next page.
             session.clear()
             session.permanent = True
             session["user"] = u
-            # rol/tabs are seeded here for the redirect that follows,
-            # but the authoritative copy lives in users.json: the
-            # _refresh_user_permissions hook in webinterface re-syncs
-            # them from the store on every request, so permission
-            # changes (and deletions) take effect immediately instead
-            # of at the next login.
+            # rol and tabs are filled in here for the page that comes next, but
+            # users.json is the real source: _refresh_user_permissions in
+            # webinterface updates them from users.json on every request. So
+            # changes to a user's rights (and deleting a user) count right
+            # away, not only at the next login.
             session["rol"] = user.get("rol", "gebruiker")
             session["tabs"] = list(user.get("tabs") or [])
             return redirect(next_url)
@@ -206,16 +205,16 @@ def login():
 
 @auth_bp.route("/logout", methods=["POST"])
 def logout():
-    """Log the current user out by clearing their session.
+    """Log the current user out by emptying their session.
 
-    POST-only (the nav-bar button with a CSRF token). The old GET
-    variant meant any third-party page could log a user out with a
-    hidden <img src="/logout"> — harmless data-wise, but there's no
-    reason to allow it. Admins who used to type /logout into the
-    address bar can simply use the nav-bar button.
+    Only POST (the button in the menu, with a CSRF token). The old GET version
+    meant that any other website could log a user out with a hidden <img
+    src="/logout">. That does no harm to the data, but there is no reason to
+    allow it. Admins who used to type /logout in the address bar can use the
+    button in the menu.
     """
-    # session.clear() instead of just pop("user"): this also discards the
-    # CSRF token and session.permanent flag. On the next login, everything
-    # is rebuilt fresh.
+    # session.clear() instead of only pop("user"): this also throws away the
+    # CSRF token and the session.permanent setting. At the next login
+    # everything is made fresh.
     session.clear()
     return redirect(url_for("auth.login"))

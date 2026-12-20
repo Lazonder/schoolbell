@@ -1,23 +1,24 @@
-"""Blueprint for the user-management page (admin only).
+"""Blueprint (a group of related pages) for the user management page (admins
+only).
 
-One page that lists every account in ``data/users.json`` and offers
-forms to add a new user, change someone's role/tabs, reset a
-password, or delete an account. Every route is admin-only via
+One page that lists every account in ``data/users.json``, with forms to add a
+user, change someone's role or tabs, set a new password, or delete an account.
+Every page here is for admins only, via
 :func:`webinterface.admin_page_required`.
 
-Routes:
+Pages:
 
-  GET   /gebruikers                    — list + new-user form
-  POST  /gebruikers/nieuw              — create
-  POST  /gebruikers/<u>/wijzig         — change role/tabs
-  POST  /gebruikers/<u>/wachtwoord     — reset password
-  POST  /gebruikers/<u>/verwijder      — delete
+    GET   /gebruikers                  - list + form for a new user
+    POST  /gebruikers/nieuw            - create a user
+    POST  /gebruikers/<u>/wijzig       - change role and tabs
+    POST  /gebruikers/<u>/wachtwoord   - set a new password
+    POST  /gebruikers/<u>/verwijder    - delete a user
 
-Validation errors raised by :mod:`core.users` are caught and shown as
-flash messages, so the page always renders rather than 500-ing on a
-typo. The user store itself enforces the hard constraints
-(last-admin protection, password length, etc.); this blueprint is
-just the HTTP wiring.
+When :mod:`core.users` rejects something (ValueError), the message is shown at
+the top of the page (a flash message), so a typo never ends in error 500
+(server error). The real rules (protecting the last admin, minimum password
+length, etc.) are in core/users.py; this file only connects them to the web
+pages.
 """
 
 from flask import (
@@ -40,11 +41,11 @@ gebruikers_bp = Blueprint("gebruikers", __name__)
 @gebruikers_bp.route("/gebruikers", methods=["GET"])
 @wi.admin_page_required
 def lijst():
-    """Render the user-management page.
+    """Show the user management page.
 
-    Users are sorted by username for a stable display order. The
-    template gets the canonical tab order so the checkboxes line up
-    with the nav-bar.
+    Users are sorted by name, so the order is always the same. The template
+    gets the fixed tab order, so the checkboxes are in the same order as the
+    menu.
     """
     users = users_mod.load_users()
     return render_template(
@@ -59,20 +60,19 @@ def lijst():
 @gebruikers_bp.route("/gebruikers/nieuw", methods=["POST"])
 @wi.admin_page_required
 def nieuw():
-    """Create a new user from a posted form.
+    """Create a new user from the submitted form.
 
-    All validation lives in :func:`core.users.create_user`; this
-    handler just feeds the form values through and flashes whatever
-    comes back. The username is lowercased here so that the flash
-    message shows the form the user will be stored under.
+    All checks are in :func:`core.users.create_user`; this function passes the
+    form values on and shows whatever message comes back. The user name is made
+    lower case here, so the message shows the name as it will be stored.
     """
     username = (request.form.get("username") or "").strip().lower()
     password = request.form.get("password") or ""
     rol = (request.form.get("rol") or "gebruiker").strip().lower()
-    # getlist returns [] when no checkbox is checked, which is what
-    # we want for "user with no tabs" (allowed but pointless; the
-    # root redirect logs them out). Admins ignore this list anyway
-    # because create_user normalises them to ["*"].
+    # getlist returns [] when no checkbox is ticked. That is what we want for
+    # "user without tabs" (allowed but useless: the start page logs them out).
+    # For admins this list doesn't matter, because create_user always gives
+    # them ["*"].
     tabs = request.form.getlist("tabs")
     try:
         users_mod.create_user(username, password, rol, tabs)
@@ -85,13 +85,12 @@ def nieuw():
 @gebruikers_bp.route("/gebruikers/<username>/wijzig", methods=["POST"])
 @wi.admin_page_required
 def wijzig(username):
-    """Update an existing user's role and/or tabs.
+    """Change the role and/or tabs of an existing user.
 
-    The form always submits both fields, even when only one
-    changed; :func:`core.users.update_user` is fine with that and
-    re-validates the combination. Password is changed via a
-    separate route so this form doesn't need to ship a password
-    field on every render.
+    The form always sends both fields, even when only one changed;
+    :func:`core.users.update_user` handles that fine and checks the combination
+    again. The password is changed via a separate page, so this form doesn't
+    need a password field.
     """
     rol = (request.form.get("rol") or "").strip().lower()
     tabs = request.form.getlist("tabs")
@@ -108,12 +107,11 @@ def wijzig(username):
 )
 @wi.admin_page_required
 def wachtwoord(username):
-    """Reset a user's password.
+    """Set a new password for a user.
 
-    Separate route from /wijzig so the regular edit form doesn't
-    need to round-trip the password (and so the password field
-    doesn't get auto-filled by browsers when an admin just wants to
-    flip a tab).
+    A separate page from /wijzig, so the normal form doesn't need to send the
+    password along, and so browsers don't fill in a saved password when an
+    admin only wants to switch a tab on or off.
     """
     password = request.form.get("password") or ""
     try:
@@ -131,11 +129,10 @@ def wachtwoord(username):
 def verwijder(username):
     """Delete a user.
 
-    The last-admin protection lives in
-    :func:`core.users.delete_user`; we catch its ValueError and
-    flash it. The template additionally hides the delete button on
-    the row representing the currently logged-in admin so the
-    common foot-gun ("I deleted myself") doesn't even surface.
+    The protection of the last admin is in :func:`core.users.delete_user`; we
+    catch its ValueError and show the message. The template also hides the
+    delete button in the row of the admin who is logged in, so the classic
+    mistake "I deleted myself" can't even happen.
     """
     try:
         users_mod.delete_user(username)

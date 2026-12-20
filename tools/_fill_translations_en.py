@@ -405,6 +405,9 @@ TRANSLATIONS: dict[str, str] = {
 
 
 def main() -> None:
+    """Fill in the translations in the .po file, and print which texts still have
+    no translation.
+    """
     path = "translations/en/LC_MESSAGES/messages.po"
     with open(path, "rb") as f:
         cat = read_po(f)

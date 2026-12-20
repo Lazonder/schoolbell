@@ -1,21 +1,23 @@
-"""Blueprint for the Voorkeuren page and the settings JSON API.
+"""Blueprint for the Voorkeuren (settings) page and the settings API.
 
-Three routes:
+Three web addresses:
 
-  GET  /settings       — admin page (HTML)
-  GET  /api/settings   — JSON shape of the current Settings object
-  POST /api/settings   — JSON payload, validated and saved
+    GET  /settings       - the settings page (HTML)
+    GET  /api/settings   - the current settings as JSON
+    POST /api/settings   - new settings as JSON: checked, then saved
 
-The pure validation logic lives in ``_apply_settings_payload``: it
-takes a Settings dataclass and a dict from the browser, mutates the
-dataclass in place when each field is OK, and calls ``abort(400)``
-when something is wrong. Tests use that function directly to pin
-the validation rules without going through HTTP.
+(JSON is the text format the app uses for its data; API addresses are meant for
+programs, here the JavaScript on the settings page.)
 
-``_build_vakanties_status`` puts together the status panel that the
-settings template renders: which schooljaren are stored in
-``data/vakanties.json``, when each was fetched, and what the
-daemon's last attempt/result was.
+The checks themselves are in ``_apply_settings_payload``: it gets a Settings
+object and a dict from the browser, changes the Settings object field by field
+when each value is OK, and stops with ``abort(400)`` (error 400, bad request)
+when something is wrong. The tests call that function directly, to check the
+rules without going through the web.
+
+``_build_vakanties_status`` collects what the status box on the settings page
+shows: which school years are stored in ``data/vakanties.json``, when each was
+fetched, and how the daemon's last attempt went.
 """
 
 import json
@@ -34,10 +36,11 @@ from settings_store import Settings
 settings_bp = Blueprint("settings", __name__)
 
 
-# CSS hex color: #rgb / #rrggbb (case-insensitive). Used to validate
-# the huisstijl custom-color payload before it's stored and rendered
-# unescaped into <html style="--sb-color-...">. A stricter check than
-# eyeballing: anything that doesn't match isn't safe to inject.
+# CSS colour code: #rgb or #rrggbb (capitals allowed). Used to check the
+# house-style colours before they are saved and put into <html
+# style="--sb-color-..."> without any escaping (escaping would make special
+# characters harmless). Anything that doesn't match exactly is not safe to put
+# there.
 _CSS_HEX_COLOR_RE = re.compile(r"#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})")
 
 
@@ -56,12 +59,13 @@ def _int_field(payload: dict, key: str) -> int:
 
 
 def _apply_settings_payload(s: Settings, payload: dict) -> None:
-    """Mutate `s` in place from `payload`, validating each field.
+    """Change `s` field by field with the values from `payload`, checking each
+    one.
 
-    Raises Flask abort(400) on invalid input. When called inside
-    settings_store.locked(), the abort propagates through the
-    context manager, which means save() is NOT called and the file
-    is left untouched. That's the right behavior for invalid input.
+    Stops with Flask's abort(400) when a value is wrong. When this runs inside
+    settings_store.locked(), the abort also ends the with-block, so save() is
+    NOT called and the file stays as it was. That is exactly what should happen
+    with wrong input.
     """
     if "volume_percent" in payload:
         v = _int_field(payload, "volume_percent")
@@ -78,14 +82,14 @@ def _apply_settings_payload(s: Settings, payload: dict) -> None:
         if not (1 <= p <= 60): abort(400, "poll_interval_sec must be 1..60")
         s.poll_interval_sec = p
 
-    # Note: a "timezone" key in the payload is silently ignored. The
-    # field was removed; the OS timezone is the source of truth.
+    # Note: a "timezone" key in the payload is quietly ignored. That setting
+    # was removed; the time zone of the computer itself counts.
 
     if "taal" in payload:
-        # Allowed: each language we ship a translation for, plus the
-        # special string "auto" (follow browser). Anything else is a
-        # client mistake. Abort 400 so the user gets a clear error
-        # instead of a silently-ignored selection.
+        # Allowed: every language we have a translation for, plus the special
+        # value "auto" (follow the browser). Anything else is a mistake by the
+        # sender. We stop with error 400, so the user gets a clear error
+        # instead of a choice that is quietly ignored.
         t = str(payload["taal"]).strip().lower()
         allowed_taal = set(SUPPORTED_LOCALES) | {"auto"}
         if t not in allowed_taal:
@@ -104,11 +108,11 @@ def _apply_settings_payload(s: Settings, payload: dict) -> None:
             abort(400, "huisstijl must be one of: standaard, aangepast")
         s.huisstijl = hs
 
-    # Validate the three custom-color fields independently so the user
-    # can save partial updates from the Voorkeuren UI (e.g. only
-    # tweaking the nav color). Each must look like a CSS hex code.
-    # We don't try to enforce contrast or other accessibility checks.
-    # The user picked these intentionally and may know what they want.
+    # Check the three own colours one by one, so the user can save just one of
+    # them from the Voorkeuren page (for example only the colour of the menu
+    # bar). Each must look like a CSS colour code. We don't check contrast or
+    # readability: the user picked these colours on purpose and may know what
+    # they want.
     for key in ("theme_custom_bg", "theme_custom_table", "theme_custom_nav"):
         if key in payload:
             v = str(payload[key]).strip()
@@ -126,19 +130,20 @@ def _apply_settings_payload(s: Settings, payload: dict) -> None:
         s.vakanties_scrape_enabled = _coerce_bool(payload["vakanties_scrape_enabled"])
 
     if "lan_toegang" in payload:
-        # The can't-lock-yourself-out guard lives in api_settings_post
-        # (it needs the request context; this function is also called
-        # directly by tests, outside any request).
+        # The check that stops you from locking yourself out is in
+        # api_settings_post: it needs the current request, and the tests also
+        # call this function directly, outside any request.
         s.lan_toegang = _coerce_bool(payload["lan_toegang"])
 
 
 def _coerce_bool(v) -> bool:
-    """Interpret the common JSON/HTML form representations of a boolean.
+    """Turn the usual ways of writing yes/no (in JSON or HTML forms) into True or
+    False.
 
-    Accepts proper booleans plus 'true'/'false', '1'/'0', 'on'/'off'
-    (checkboxes send 'on' when checked and nothing when unchecked).
-    The JSON POST in settings.html maps checkboxes to real bools, but
-    be defensive in case a future form posts raw form data.
+    Accepts real True/False plus 'true'/'false', '1'/'0' and 'on'/'off' (a
+    checkbox sends 'on' when ticked and nothing when not). The JavaScript in
+    settings.html already sends real True/False for checkboxes, but we stay
+    careful, in case a future form sends the raw form values.
     """
     if isinstance(v, bool):
         return v
@@ -148,17 +153,16 @@ def _coerce_bool(v) -> bool:
 
 
 def _build_vakanties_status() -> dict:
-    """Gather everything the Voorkeuren status panel needs to render.
+    """Collect everything the status box on the Voorkeuren page needs.
 
-    Pulls together:
-      - which schooljaren are saved in data/vakanties.json
-      - when each was fetched
-      - last attempt / success / error from data/vakanties_fetch_state.json
+    It gathers:
+    - which school years are saved in data/vakanties.json
+    - when each was fetched
+    - the last attempt, success and error, from data/vakanties_fetch_state.json
 
-    Returns a plain dict that the template can iterate over directly.
-    Best-effort: any read error falls back to a sensible empty value
-    rather than raising, so a corrupt state file doesn't break the
-    settings page.
+    Returns a plain dict that the template can go through directly. If
+    something can't be read, we use a sensible empty value instead of stopping
+    with an error, so a broken state file doesn't break the settings page.
     """
     status = {
         "saved_schooljaren": [],   # list of {schooljaar, fetched_at}
@@ -168,11 +172,10 @@ def _build_vakanties_status() -> dict:
         "last_failed_schooljaren": [],
     }
 
-    # Late import to avoid a top-level dependency between two
-    # blueprints. blueprints.agenda is loaded by webinterface.py
-    # at the same place as this module, so by the time this
-    # function actually runs (per-request), the import is cheap
-    # and circular-safe.
+    # Import here, not at the top, so the two blueprints don't depend on each
+    # other when they load. webinterface.py loads blueprints.agenda at the same
+    # moment as this file, so by the time this function runs (during a
+    # request), the import is quick and causes no import loop.
     from blueprints.agenda import _load_vakanties_file
     data, _err = _load_vakanties_file()
     if data and isinstance(data.get("schooljaren"), dict):
@@ -183,9 +186,10 @@ def _build_vakanties_status() -> dict:
                 "fetched_at": (block.get("fetched_at", "") if isinstance(block, dict) else ""),
             })
 
-    # Daemon writes state at data/vakanties_fetch_state.json. Read it
-    # directly here rather than importing daemon code (which pulls in
-    # pygame and would slow down the settings render).
+    # The daemon (the background program that rings the bells) writes its state
+    # to data/vakanties_fetch_state.json. We read that file directly here,
+    # instead of importing the daemon's code, which would load pygame and make
+    # the settings page slower.
     state_path = os.path.join(wi.DATA_DIR, "vakanties_fetch_state.json")
     try:
         with open(state_path, "r", encoding="utf-8") as f:
@@ -201,7 +205,7 @@ def _build_vakanties_status() -> dict:
     return status
 
 
-# -- Settings (pagina) --
+# -- Settings (the page) --
 @settings_bp.get("/settings")
 @wi.tab_required("settings")
 def settings_page():
@@ -219,18 +223,17 @@ def settings_page():
 
 
 # -- Settings API --
-# Was @require_admin pre-multi-user; switched to tab_required so a
-# non-admin user explicitly granted the "settings" tab can change
-# settings too. Admins keep access via their ["*"] wildcard. Future
-# admin-only operations (e.g. the user-management API in step 4)
-# should stick with @require_admin.
+# This used @require_admin before there could be more users. Now it uses
+# tab_required, so a user who is not an admin but has the "settings" tab can
+# change settings too. Admins still get in via their ["*"] (all tabs). Future
+# actions that only admins may do should keep using @require_admin.
 @settings_bp.route("/api/settings", methods=["GET"])
 @wi.tab_required("settings")
 def api_settings_get():
-    """Return all current settings as a JSON object.
+    """Return all current settings as JSON.
 
-    Used by the settings page JavaScript to pre-fill the form fields
-    without a full page reload.
+    The JavaScript on the settings page uses it to fill in the form fields,
+    without reloading the whole page.
     """
     return jsonify(asdict(Settings.load()))
 
@@ -247,24 +250,24 @@ def api_settings_post():
     if not request.is_json:
         abort(400, "JSON expected")
     payload = request.get_json() or {}
-    # Lockout guard: switching LAN access *off* is only allowed from
-    # the machine itself. Without this, an admin on a LAN laptop who
-    # unchecks the box saves successfully — and the very next request
-    # (from that same laptop) hits the 403 wall in
-    # webinterface.lan_toegang_filter. Localhost is never blocked by
-    # that filter, so from the device itself this is always safe.
+    # Protection against locking yourself out: switching LAN access (access
+    # from the school network) *off* is only allowed on the machine itself.
+    # Without this, an admin on a laptop on the network who unticks the box
+    # would save it successfully, and their very next request (from that same
+    # laptop) would hit error 403 in webinterface.lan_toegang_filter. Requests
+    # from the machine itself (localhost) are never blocked by that filter, so
+    # there it is always safe.
     if "lan_toegang" in payload and not _coerce_bool(payload["lan_toegang"]):
         if not wi._client_is_loopback():
             abort(400, "lan_toegang can only be switched off from the "
                        "device itself (localhost); doing it from the "
                        "network would lock you out")
-    # Hold the settings file lock for the entire load -> mutate ->
-    # save sequence. Without the lock, two concurrent POSTs could
-    # both load v1, each apply their own payload, and both save.
-    # Last write wins, and the first user's change is silently lost.
-    # If validation fails, _apply_settings_payload aborts, the
-    # context manager unwinds without calling save(), and the file
-    # is untouched.
+    # Keep the settings file locked for the whole read -> change -> save
+    # sequence. Without the lock, two POST requests at the same moment could
+    # both read version 1, each apply their own change, and both save. The last
+    # save wins, and the first user's change is quietly lost. If a check fails,
+    # _apply_settings_payload stops with abort, the with-block ends without
+    # calling save(), and the file stays as it was.
     with settings_store.locked() as s:
         _apply_settings_payload(s, payload)
         result = asdict(s)

@@ -1,23 +1,23 @@
-"""Blueprint for the Agenda page and the vakanties workflow.
+"""Blueprint (a group of related pages) for the Agenda page and the school
+holidays.
 
-The agenda is where the admin overrides the standaardweek for
-specific dates ('today is a study day', 'this Friday is silent',
-etc.) and marks whole weeks as 'off' for school holidays. Two
-extra POST-only routes around it pull holiday data from
-rijksoverheid.nl and apply it.
+On the agenda the admin can choose another rooster than the standaardweek for a
+specific date ('today is a study day', 'this Friday no bell', etc.), and switch
+off whole weeks for school holidays. Two extra addresses (POST only) fetch the
+holiday data from rijksoverheid.nl and use it.
 
-  GET/POST /agenda                    — render + bulk save
-  POST     /agenda/afwijkingen-wissen — remove all deviations, so
-                                        every date follows the
-                                        standaardweek again
-  POST     /agenda/import-vakanties   — turn vakanties.json into
-                                        weken_uit entries
-  POST     /agenda/refresh-vakanties  — scrape rijksoverheid.nl
+    GET/POST /agenda                    - show the page + save all changes
+    POST     /agenda/afwijkingen-wissen - remove all deviations, so every
+                                          date follows the standaardweek again
+    POST     /agenda/import-vakanties   - turn vakanties.json into weeks
+                                          in weken_uit
+    POST     /agenda/refresh-vakanties  - fetch the holidays from
+                                          rijksoverheid.nl
 
-Important: ``_load_vakanties_file`` and the import/refresh handlers
-are heavy paths. They pull in beautifulsoup4 and may do a network
-call. Imports are lazy (inside the function body) so the agenda
-render itself stays cheap.
+Important: ``_load_vakanties_file`` and the import and refresh functions do
+heavy work: they load beautifulsoup4 (a library that reads web pages) and may
+use the network. They import it inside the function, only when needed, so
+showing the agenda itself stays fast.
 """
 
 import os
@@ -50,12 +50,14 @@ agenda_bp = Blueprint("agenda", __name__)
 
 
 def _load_vakanties_file() -> tuple[Optional[dict], Optional[str]]:
-    """Read and migrate data/vakanties.json. Returns (data, error_msg).
+    """Read data/vakanties.json and bring it into the current form (see
+    migrate_legacy_format).
 
-    On a missing file, returns (None, None) — the caller decides whether
-    that's an error in their context (import: yes; status display: no).
-    On parse failure, returns (None, error message). On success,
-    returns the migrated multi-year dict and None.
+    Returns (data, error_msg). When the file is missing, it returns (None,
+    None): the caller decides whether that is an error for them (import: yes;
+    showing the status: no). When the file can't be read, it returns (None,
+    error message). When all is well, it returns the data (all school years)
+    and None.
     """
     if not os.path.exists(wi.VAKANTIES_PATH):
         return None, None
@@ -64,29 +66,29 @@ def _load_vakanties_file() -> tuple[Optional[dict], Optional[str]]:
         with open(wi.VAKANTIES_PATH, "r", encoding="utf-8") as f:
             raw = json.load(f)
     except Exception as e:
-        # JSONDecodeError shows as 'JSONDecodeError: ...' which is
-        # readable enough for an admin flash; OSError catches
-        # permission and disk errors uniformly.
+        # JSONDecodeError shows as 'JSONDecodeError: ...', which is clear
+        # enough for a message to the admin. OSError covers problems with file
+        # permissions and the disk in one go.
         if isinstance(e, json.JSONDecodeError):
             return None, f"vakantiebestand is geen geldige JSON: {e}"
         return None, f"vakantiebestand kon niet worden gelezen: {e}"
 
-    # Lazy import to keep webinterface free of beautifulsoup4 unless
-    # somebody actually touches the vakanties path.
+    # Import here, not at the top, so webinterface doesn't need beautifulsoup4
+    # unless someone really uses the holiday functions.
     import vakanties_fetcher
     return vakanties_fetcher.migrate_legacy_format(raw), None
 
 
-# -- Agenda (per-date override of standaardweek) --
+# -- Agenda (another rooster than the standaardweek on a specific date) --
 @agenda_bp.route("/agenda", methods=["GET", "POST"])
 @wi.tab_required("agenda")
 def agenda():
-    """Show the agenda page and handle bulk saves.
+    """Show the agenda page and save all changes at once.
 
-    On GET: render the page with a calendar grid showing which bell
-    schedule is active for each day and which weeks are off.
-    On POST (action=bulk_save): save the changes the admin made to
-    day overrides and week-off checkboxes, then redirect back.
+    On GET: show the page with a calendar that shows, for each day, which
+    rooster plays, and which weeks are switched off. On POST
+    (action=bulk_save): save the admin's changes to the days and the 'Bel uit'
+    checkboxes, and then show the page again.
     """
     wi.ensure_dirs()
     roosters = wi.load_json(wi.ROOSTERS_PATH, default_roosters_obj())
@@ -94,14 +96,14 @@ def agenda():
     standaardweek = wi.load_json(wi.STANDAARDWEEK_PATH, default_standaardweek_obj())
     weken_uit = wi.load_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj())
 
-    # Dropdown options as (value, label) tuples. Three categories:
-    #   ""    -> follow standaardweek (drops any existing override)
-    #   !off  -> explicit silence override (saved as null in dagplanning)
-    #   <r>   -> override to rooster <r>
-    # The text of the "" option is different for every weekday (for
-    # example 'normaal (standaardweek)'), so the template makes it from
-    # day.std. The empty text here is only a stand-in. The rooster name
-    # comes first because a narrow dropdown cuts off the end of the text.
+    # Options of the dropdown list as (value, text) pairs. Three kinds:
+    #     ""    -> follow the standaardweek (removes any earlier choice)
+    #     !off  -> on purpose no bell (saved as null in dagplanning)
+    #     <r>   -> play rooster <r> on this date
+    # The text of the "" option is different for every weekday (for example
+    # 'normaal (standaardweek)'), so the template makes it from day.std. The
+    # empty text here is only a placeholder. The rooster name comes first,
+    # because a narrow dropdown cuts off the end of the text.
     opties = (
         [("", ""),
          (DAGPLANNING_SILENT_FORM_VALUE, _("— geen bel —"))]
@@ -128,12 +130,14 @@ def agenda():
                     datum = key[4:-1]
                     waarde = (request.form.get(key) or "").strip()
                     if waarde == "":
-                        # 'follow standaardweek' — drop any existing override
+                        # 'follow the standaardweek': remove any earlier choice
+                        # for this date
                         updated_dagplanning.pop(datum, None)
                     elif waarde == DAGPLANNING_SILENT_FORM_VALUE:
-                        # Explicit silence override — store as JSON null.
-                        # api_effectief_rooster handles null correctly
-                        # (returns empty momenten list -> daemon silent).
+                        # On purpose no bell: store as JSON null.
+                        # api_effectief_rooster handles null correctly (it
+                        # returns an empty list of moments, so the daemon stays
+                        # silent).
                         updated_dagplanning[datum] = None
                     elif waarde in roosters:
                         updated_dagplanning[datum] = waarde
@@ -168,11 +172,11 @@ def agenda():
                     # in this week again.
                     new_weken_uit.pop(wk_key, None)
 
-            # Drop dagplanning entries from the past so the file doesn't
-            # grow unbounded. Done at save time (rather than via a cron)
-            # because save is the natural moment for cleanup. The user
-            # just made an explicit edit, so doing housekeeping here is
-            # the least surprising moment to lose stale data.
+            # Remove dagplanning entries from the past, so the file doesn't
+            # keep growing. We do this when saving (and not with a separate
+            # scheduled job), because saving is the natural moment to tidy up:
+            # the user just made a change, so this is the least surprising
+            # moment to throw away old data.
             updated_dagplanning = prune_past_dates(updated_dagplanning, today)
 
             # Only keep real deviations from the standaardweek. If a day's
@@ -189,7 +193,7 @@ def agenda():
             save_dag(updated_dagplanning)
             save_wk(new_weken_uit)
 
-        # Logging + feedback
+        # Write to the log + show a message
         dagen_keys = sorted(updated_dagplanning.keys())
         weken_keys = sorted(new_weken_uit.keys())
         wi.log_event("ui", {
@@ -202,28 +206,27 @@ def agenda():
         flash(_("Agenda opgeslagen."))
         return redirect(url_for("agenda.agenda"))
 
-    # --- GET: render data for template ---
+    # --- GET: collect the data for the template ---
     today = date.today()
     first_monday = today - timedelta(days=today.weekday())
     weeks_list = [first_monday + timedelta(weeks=i) for i in range(52)]
 
     def selected_for_date(d: date) -> str:
-        """Which dropdown option should be marked 'selected' for date d?
+        """Which option of the dropdown should be 'selected' for date d?
 
-        Mirrors the three-option dropdown:
-          - explicit silence override (None in dagplanning) -> "!off"
-          - rooster override                                 -> rooster name
-          - no override -> "" ('<rooster> (standaardweek)')
+        Follows the three kinds of options:
+        - on purpose no bell (None in dagplanning) -> "!off"
+        - another rooster on this date -> the rooster name
+        - nothing special -> "" ('<rooster> (standaardweek)')
 
-        An entry that only repeats the standaardweek counts as 'no
-        override' (see repeats_standaardweek). If we showed it as a
-        chosen rooster, the next save would store it again. That was
-        the bug that stopped the agenda from following a changed
-        standaardweek.
+        An entry that only repeats the standaardweek counts as 'nothing
+        special' (see repeats_standaardweek). If we showed it as a chosen
+        rooster, the next save would store it again. That was the bug that
+        stopped the agenda from following a changed standaardweek.
 
-        Note: this does its own lookup (not via the shared helper)
-        because it needs to distinguish 'silence override' from 'no
-        override', which the helper collapses into '' for both.
+        Note: this function looks it up itself (not via the shared helper),
+        because it must tell 'on purpose no bell' and 'nothing special' apart,
+        and the helper gives '' for both.
         """
         d_iso = d.isoformat()
         if d_iso in dagplanning:
@@ -238,11 +241,11 @@ def agenda():
         wk_key = f"{y}-W{w:02d}"
         off = bool(weken_uit.get(wk_key, False))
         days = [wk_start + timedelta(days=i) for i in range(5)]  # Ma..Vr
-        # Locale-aware date format: NL renders '10-05-2026', EN renders
-        # '5/10/26', DE '10.05.2026', FR '10/05/2026'. All from one
-        # call. format='short' picks the locale's compact convention.
-        # The locale itself comes from Flask-Babel's per-request
-        # selector (Settings.taal -> select_locale()).
+        # Date format that fits the language: Dutch shows '10-05-2026', English
+        # '5/10/26', German '10.05.2026', French '10/05/2026', all from one
+        # call. format='short' picks the short form of that language. The
+        # language itself is chosen per request by Flask-Babel (Settings.taal
+        # -> select_locale()).
         weeks.append({
             "key": wk_key,
             "off": off,
@@ -309,22 +312,22 @@ def afwijkingen_wissen():
 @agenda_bp.route("/agenda/import-vakanties", methods=["POST"])
 @wi.tab_required("agenda")
 def import_vakanties():
-    """Import all stored school holidays from data/vakanties.json into
-    weken_uit.
+    """Mark all stored school holidays from data/vakanties.json as 'Bel uit' weeks
+    in weken_uit.
 
-    The vakanties file is maintained by the daemon (or the manual
-    refresh button) and contains 1..5 schooljaren of vacation data,
-    each with three regions. This handler iterates ALL stored
-    schooljaren, picks the region currently configured in Voorkeuren
-    (Settings.vakantieregio), expands every {start, eind} period to
-    the overlapping ISO weeks, and marks them as 'off'.
+    The holiday file is kept up to date by the daemon (or the 'Vakanties
+    verversen' button) and holds 1 to 5 school years of holidays, each for the
+    three regions. This function goes through ALL stored school years, takes
+    the region chosen in Voorkeuren (Settings.vakantieregio), finds the weeks
+    (ISO weeks: the week numbers used in the Netherlands) that each holiday
+    {start, eind} falls in, and marks those weeks as 'off'.
 
-    Merge semantics: existing weken_uit entries are kept. The button
-    only ADDS to the 'off' set; it never unmarks a week. Idempotent
-    (safe to run more than once with the same result) and safe to
-    mix with manual 'Bel uit' checkboxes.
+    What is already there stays: the button only ADDS weeks to the 'off' list;
+    it never switches a week back on. So it is safe to press more than once
+    (the result stays the same), and safe to combine with 'Bel uit' checkboxes
+    that were ticked by hand.
     """
-    # Master-switch enforcement (see refresh_vakanties for rationale).
+    # Respect the main switch (see refresh_vakanties for why).
     if not Settings.load().vakanties_scrape_enabled:
         flash(_("Vakantie-scraping is uitgeschakeld in Voorkeuren."))
         return redirect(url_for("agenda.agenda"))
@@ -388,8 +391,8 @@ def import_vakanties():
             new_weeks |= iso_weeks_with_weekday_in_range(start, eind)
 
     if not new_weeks:
-        # Be specific about why we found nothing: missing region in all
-        # years vs garbage entries vs empty file.
+        # Say exactly why we found nothing: the region is missing in all years,
+        # the entries are broken, or the file is empty.
         if schooljaren_zonder_regio and not schooljaren_processed:
             schooljaren_lijst = ", ".join(sorted(schooljaren.keys()))
             flash(_(
@@ -407,8 +410,9 @@ def import_vakanties():
             ))
         return redirect(url_for("agenda.agenda"))
 
-    # Merge into existing weken_uit under the file lock so a concurrent
-    # agenda-save doesn't lose either the manual edits or the import.
+    # Add to the existing weken_uit while the file is locked, so an agenda save
+    # at the same moment can't lose either the changes made by hand or the
+    # import.
     with wi.locked_json(wi.WEEKDISABLE_PATH, default_weken_uit_obj()) as (state, save):
         for wk in new_weeks:
             state[wk] = True
@@ -442,55 +446,55 @@ def import_vakanties():
 @agenda_bp.route("/agenda/refresh-vakanties", methods=["POST"])
 @wi.tab_required("agenda")
 def refresh_vakanties():
-    """Fetch the latest vakanties from rijksoverheid.nl and overwrite
+    """Fetch the latest holidays from rijksoverheid.nl and overwrite
     data/vakanties.json.
 
-    Manual trigger for the same logic the daemon will run on August 1.
-    Useful (a) to seed the file the first time, (b) to verify the
-    scraper still works against the live page when something seems
-    off, (c) to pick up corrections rijksoverheid publishes mid-year.
+    Does by hand what the daemon does about once a month. Useful (a) to fill
+    the file the first time, (b) to check that reading the website still works
+    when something seems wrong, and (c) to pick up changes rijksoverheid makes
+    during the year.
 
-    The fetcher itself does the parse+validate; if either step fails,
-    we leave the existing vakanties.json untouched. The user gets a
-    clear flash and the events log records what went wrong.
+    The fetcher reads and checks the data itself; if either step fails, the
+    existing vakanties.json is left alone. The user gets a clear message, and
+    the log records what went wrong.
 
-    The fetcher pulls the current schooljaar plus 4 ahead (~5 years).
-    Failures per-year are independent: if one year is unavailable
-    (e.g. rijksoverheid hasn't published it yet), the others still
-    land. Years that previously succeeded but failed now keep their
-    last-good data — see vakanties_fetcher.combined_payload.
+    It fetches the current school year plus the next 4 (about 5 years). Each
+    year stands on its own: if one year is not available (for example because
+    rijksoverheid hasn't published it yet), the others are still saved. A year
+    that worked before but fails now keeps its last good data; see
+    vakanties_fetcher.combined_payload.
     """
-    # Server-side honour of the master switch. The UI hides the
-    # button when scraping is disabled, but a stale page or a curl
-    # bypass shouldn't be able to trigger a refresh either.
+    # Respect the main switch here on the server too. The page hides the button
+    # when fetching is switched off, but an old page that is still open, or a
+    # request sent by hand (for example with curl), must not be able to start a
+    # refresh either.
     if not Settings.load().vakanties_scrape_enabled:
         flash(_("Vakantie-scraping is uitgeschakeld in Voorkeuren."))
         return redirect(url_for("agenda.agenda"))
-    # Lazy import: vakanties_fetcher pulls in beautifulsoup4 and makes
-    # a network call. The agenda render path doesn't need either, so
-    # keeping the import inside the handler keeps startup cheaper
-    # for the 99% of requests that don't refresh.
+    # Import here, not at the top: vakanties_fetcher loads beautifulsoup4 and
+    # uses the network. Showing the agenda needs neither, so importing it only
+    # here keeps all other requests (99% of them) fast.
     import vakanties_fetcher
 
     today = date.today()
     targets = vakanties_fetcher.schooljaren_to_fetch(today)
 
-    # Read the existing file (if any) so we can preserve last-good
-    # data for any year that fails this round.
+    # Read the existing file (if there is one), so a year that fails this time
+    # keeps its last good data.
     previous, prev_err = _load_vakanties_file()
     if prev_err:
-        # Treat parse-error of existing file as 'no prior data' rather
-        # than aborting. The refresh's whole point is to write a
-        # clean file. But surface it so the admin knows the old file
-        # was bad.
+        # If the existing file can't be read, treat it as 'no earlier data'
+        # instead of stopping: the whole point of the refresh is to write a
+        # clean file. But tell the admin, so they know the old file was broken.
         flash(_("Bestaand vakantiebestand kon niet gelezen worden (%(err)s); wordt overschreven.", err=prev_err))
         previous = None
 
     successes, failures = vakanties_fetcher.fetch_and_parse_multi(targets)
 
     if not successes:
-        # Total failure: don't touch the existing file. Tell the admin
-        # what happened so they can debug (network? parser? page?).
+        # Everything failed: leave the existing file alone. Tell the admin what
+        # happened, so they can find the cause (network? reading the page? the
+        # page itself?).
         first_err = failures[0][1] if failures else "unknown"
         wi.log_event("ui", {
             "action": "refresh_vakanties_error",
@@ -518,7 +522,7 @@ def refresh_vakanties():
         f"Klik 'Vakanties importeren' om ze toe te passen."
     )
     if failures:
-        # Mention failures but don't bury the success.
+        # Mention the failures, but don't hide the success.
         msg += (
             f" {len(failures)} mislukt: "
             f"{', '.join(s for s, _ in failures)}."

@@ -25,6 +25,11 @@ import pygame
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Play the sound file given on the command line and wait until it is
+    finished.
+
+    Returns 0 when it worked, or 1 when the file does not exist.
+    """
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "audio_file",
