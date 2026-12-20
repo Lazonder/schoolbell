@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-12-20 18:45+0000\n"
+"POT-Creation-Date: 2026-12-20 19:34+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17,104 +17,104 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Generated-By: Babel 2.19.0\n"
 
-#: webinterface.py:410
+#: webinterface.py:439
 msgid ""
 "Toegang via het netwerk is uitgeschakeld (zie Voorkeuren op het apparaat "
 "zelf)."
 msgstr ""
 
-#: webinterface.py:485
+#: webinterface.py:518
 msgid "Upload te groot (controleer de ingestelde limiet bij Voorkeuren)."
 msgstr ""
 
-#: blueprints/agenda.py:107
+#: blueprints/agenda.py:109
 msgid "— geen bel —"
 msgstr ""
 
-#: blueprints/agenda.py:141
+#: blueprints/agenda.py:145
 #, python-format
 msgid "Ongeldig rooster voor %(datum)s: '%(waarde)s' bestaat niet. Overgeslagen."
 msgstr ""
 
-#: blueprints/agenda.py:202
+#: blueprints/agenda.py:206
 msgid "Agenda opgeslagen."
 msgstr ""
 
-#: blueprints/agenda.py:305
+#: blueprints/agenda.py:308
 #, python-format
 msgid "%(n)s afwijking(en) gewist. Alle dagen volgen weer de standaardweek."
 msgstr ""
 
-#: blueprints/agenda.py:329 blueprints/agenda.py:467
+#: blueprints/agenda.py:332 blueprints/agenda.py:472
 msgid "Vakantie-scraping is uitgeschakeld in Voorkeuren."
 msgstr ""
 
-#: blueprints/agenda.py:335
+#: blueprints/agenda.py:338
 #, python-format
 msgid "Importeren mislukt: %(err)s"
 msgstr ""
 
-#: blueprints/agenda.py:339
+#: blueprints/agenda.py:342
 #, python-format
 msgid ""
 "Geen vakantiebestand gevonden (%(path)s). Klik 'Verversen van "
 "rijksoverheid.nl' om het op te halen."
 msgstr ""
 
-#: blueprints/agenda.py:348
+#: blueprints/agenda.py:351
 msgid ""
 "Vakantiebestand bevat geen 'schooljaren'. Klik 'Verversen van "
 "rijksoverheid.nl' om opnieuw op te halen."
 msgstr ""
 
-#: blueprints/agenda.py:396
+#: blueprints/agenda.py:399
 #, python-format
 msgid ""
 "Geen schooljaren in het bestand bevatten regio '%(regio)s'. Aanwezige "
 "schooljaren: %(schooljaren)s."
 msgstr ""
 
-#: blueprints/agenda.py:403
+#: blueprints/agenda.py:406
 #, python-format
 msgid ""
 "Geen weken om te markeren voor regio %(regio)s. Controleer het "
 "vakantiebestand (%(count)s ongeldige entries)."
 msgstr ""
 
-#: blueprints/agenda.py:427
+#: blueprints/agenda.py:431
 #, python-format
 msgid ""
 "%(weken)s week(weken) gemarkeerd als 'Bel uit' (regio %(regio)s, uit "
 "%(aantal)s schooljaar/jaren: %(schooljaren)s)."
 msgstr ""
 
-#: blueprints/agenda.py:436
+#: blueprints/agenda.py:440
 #, python-format
 msgid " en %(count)s meer"
 msgstr ""
 
-#: blueprints/agenda.py:437
+#: blueprints/agenda.py:441
 #, python-format
 msgid " Overgeslagen: %(voorb)s%(meer)s."
 msgstr ""
 
-#: blueprints/agenda.py:486
+#: blueprints/agenda.py:489
 #, python-format
 msgid ""
 "Bestaand vakantiebestand kon niet gelezen worden (%(err)s); wordt "
 "overschreven."
 msgstr ""
 
-#: blueprints/agenda.py:501
+#: blueprints/agenda.py:505
 #, python-format
 msgid "Verversen mislukt voor alle %(n)d schooljaren. Eerste fout: %(err)s"
 msgstr ""
 
-#: blueprints/auth.py:156
+#: blueprints/auth.py:158
 msgid "Te veel mislukte pogingen. Probeer het later opnieuw."
 msgstr ""
 
-#: blueprints/auth.py:196
+#: blueprints/auth.py:195
 msgid "Onjuiste inloggegevens."
 msgstr ""
 
@@ -128,223 +128,223 @@ msgstr ""
 msgid "Fout bij aanmaken: %(err)s"
 msgstr ""
 
-#: blueprints/gebruikers.py:100
+#: blueprints/gebruikers.py:99
 #, python-format
 msgid "Wijzigingen voor '%(u)s' opgeslagen."
 msgstr ""
 
-#: blueprints/gebruikers.py:102
+#: blueprints/gebruikers.py:101
 #, python-format
 msgid "Fout bij wijzigen: %(err)s"
 msgstr ""
 
-#: blueprints/gebruikers.py:121
+#: blueprints/gebruikers.py:119
 #, python-format
 msgid "Wachtwoord voor '%(u)s' bijgewerkt."
 msgstr ""
 
-#: blueprints/gebruikers.py:123
+#: blueprints/gebruikers.py:121
 #, python-format
 msgid "Fout: %(err)s"
 msgstr ""
 
-#: blueprints/gebruikers.py:142
+#: blueprints/gebruikers.py:139
 #, python-format
 msgid "Gebruiker '%(u)s' verwijderd."
 msgstr ""
 
-#: blueprints/gebruikers.py:144
+#: blueprints/gebruikers.py:141
 #, python-format
 msgid "Fout bij verwijderen: %(err)s"
 msgstr ""
 
-#: blueprints/geluiden.py:114
+#: blueprints/geluiden.py:112
 msgid "Geen bestand ontvangen."
 msgstr ""
 
-#: blueprints/geluiden.py:119
+#: blueprints/geluiden.py:117
 msgid "Geen bestand geselecteerd."
 msgstr ""
 
-#: blueprints/geluiden.py:125
+#: blueprints/geluiden.py:123
 #, python-format
 msgid "Alleen bestanden met deze extensies zijn toegestaan: %(exts)s."
 msgstr ""
 
-#: blueprints/geluiden.py:130 blueprints/geluiden.py:139
-#: blueprints/roosters.py:166
+#: blueprints/geluiden.py:128 blueprints/geluiden.py:137
+#: blueprints/roosters.py:163
 msgid "Ongeldige naam. Gebruik 1–35 tekens: letters, cijfers, spatie, _ of -."
 msgstr ""
 
-#: blueprints/geluiden.py:143
+#: blueprints/geluiden.py:141
 msgid "Er bestaat al een audiobestand met deze naam. Kies een andere naam."
 msgstr ""
 
-#: blueprints/geluiden.py:148 blueprints/geluiden.py:162
+#: blueprints/geluiden.py:146 blueprints/geluiden.py:160
 #, python-format
 msgid "Bestand is groter dan de ingestelde limiet van %(mb)s MB."
 msgstr ""
 
-#: blueprints/geluiden.py:168
+#: blueprints/geluiden.py:166
 #, python-format
 msgid "Kon bestand niet opslaan: %(err)s"
 msgstr ""
 
-#: blueprints/geluiden.py:190
+#: blueprints/geluiden.py:188
 #, python-format
 msgid "Bestand afgewezen: %(reason)s"
 msgstr ""
 
-#: blueprints/geluiden.py:199
+#: blueprints/geluiden.py:197
 #, python-format
 msgid "Upload geslaagd: %(filename)s"
 msgstr ""
 
-#: blueprints/geluiden.py:219 blueprints/geluiden.py:269
+#: blueprints/geluiden.py:216 blueprints/geluiden.py:266
 msgid "Bestand niet gevonden."
 msgstr ""
 
-#: blueprints/geluiden.py:226
+#: blueprints/geluiden.py:223
 #, python-format
 msgid "Test gestart: %(name)s"
 msgstr ""
 
-#: blueprints/geluiden.py:232
+#: blueprints/geluiden.py:229
 #, python-format
 msgid "Afspelen mislukt: %(err)s"
 msgstr ""
 
-#: blueprints/geluiden.py:250
+#: blueprints/geluiden.py:247
 msgid "Stopsignaal verstuurd."
 msgstr ""
 
-#: blueprints/geluiden.py:296 blueprints/roosters.py:234
+#: blueprints/geluiden.py:293 blueprints/roosters.py:231
 #, python-format
 msgid " en %(n)d meer"
 msgstr ""
 
-#: blueprints/geluiden.py:298
+#: blueprints/geluiden.py:295
 #, python-format
 msgid ""
 "Geluid '%(name)s' wordt nog gebruikt door: %(voorb)s%(meer)s. Verwijder "
 "of vervang deze momenten eerst voordat je het bestand verwijdert."
 msgstr ""
 
-#: blueprints/geluiden.py:307
+#: blueprints/geluiden.py:304
 #, python-format
 msgid "Verwijderd: %(name)s"
 msgstr ""
 
-#: blueprints/geluiden.py:309
+#: blueprints/geluiden.py:306
 #, python-format
 msgid "Kon niet verwijderen: %(err)s"
 msgstr ""
 
-#: blueprints/roosters.py:156
+#: blueprints/roosters.py:153
 msgid "Naam van rooster is verplicht."
 msgstr ""
 
-#: blueprints/roosters.py:171
+#: blueprints/roosters.py:168
 msgid "Er bestaat al een rooster met deze naam."
 msgstr ""
 
-#: blueprints/roosters.py:184
+#: blueprints/roosters.py:181
 #, python-format
 msgid "Rooster '%(naam)s' aangemaakt."
 msgstr ""
 
-#: blueprints/roosters.py:202 blueprints/roosters.py:312
-#: blueprints/roosters.py:401 blueprints/roosters.py:447
+#: blueprints/roosters.py:199 blueprints/roosters.py:309
+#: blueprints/roosters.py:399 blueprints/roosters.py:445
 msgid "Onbekend rooster."
 msgstr ""
 
-#: blueprints/roosters.py:231
+#: blueprints/roosters.py:228
 #, python-format
 msgid "Standaardweek (%(dagen)s)"
 msgstr ""
 
-#: blueprints/roosters.py:235
+#: blueprints/roosters.py:232
 #, python-format
 msgid "Agenda (%(voorb)s%(meer)s)"
 msgstr ""
 
-#: blueprints/roosters.py:237
+#: blueprints/roosters.py:234
 #, python-format
 msgid ""
 "Rooster '%(rooster)s' is nog in gebruik bij: %(delen)s. Haal deze "
 "verwijzingen eerst weg voordat je het rooster verwijdert."
 msgstr ""
 
-#: blueprints/roosters.py:247
+#: blueprints/roosters.py:244
 #, python-format
 msgid "Rooster '%(rooster)s' verwijderd."
 msgstr ""
 
-#: blueprints/roosters.py:270 blueprints/roosters.py:363
+#: blueprints/roosters.py:267 blueprints/roosters.py:361
 msgid "Tijd moet in formaat UU:MM (bijv. 8:05 of 08:05)."
 msgstr ""
 
-#: blueprints/roosters.py:273 blueprints/roosters.py:366
+#: blueprints/roosters.py:270 blueprints/roosters.py:364
 msgid "Naam is verplicht."
 msgstr ""
 
-#: blueprints/roosters.py:276 blueprints/roosters.py:369
+#: blueprints/roosters.py:273 blueprints/roosters.py:367
 msgid "Kies een geluidsbestand."
 msgstr ""
 
-#: blueprints/roosters.py:279 blueprints/roosters.py:302
-#: blueprints/roosters.py:372 blueprints/roosters.py:391
+#: blueprints/roosters.py:276 blueprints/roosters.py:299
+#: blueprints/roosters.py:370 blueprints/roosters.py:389
 #, python-format
 msgid "Geluidsbestand '%(bestand)s' bestaat niet."
 msgstr ""
 
-#: blueprints/roosters.py:293 blueprints/roosters.py:382
+#: blueprints/roosters.py:290 blueprints/roosters.py:380
 msgid "Waarschuwing: minuten moeten een getal zijn."
 msgstr ""
 
-#: blueprints/roosters.py:296 blueprints/roosters.py:385
+#: blueprints/roosters.py:293 blueprints/roosters.py:383
 msgid "Waarschuwing: minuten moeten tussen 0 en 60 liggen."
 msgstr ""
 
-#: blueprints/roosters.py:299 blueprints/roosters.py:388
+#: blueprints/roosters.py:296 blueprints/roosters.py:386
 msgid "Kies een geluid voor de waarschuwingsbel, of zet 'minuten eerder' op 0."
 msgstr ""
 
-#: blueprints/roosters.py:331
+#: blueprints/roosters.py:328
 #, python-format
 msgid "Moment toegevoegd aan '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:405 blueprints/roosters.py:459
+#: blueprints/roosters.py:403 blueprints/roosters.py:457
 msgid "Onbekende regel."
 msgstr ""
 
-#: blueprints/roosters.py:408 blueprints/roosters.py:451
+#: blueprints/roosters.py:406 blueprints/roosters.py:449
 msgid ""
 "Dit rooster is intussen gewijzigd. Bekijk de bijgewerkte lijst en probeer"
 " het opnieuw."
 msgstr ""
 
-#: blueprints/roosters.py:430
+#: blueprints/roosters.py:428
 #, python-format
 msgid "Moment '%(naam)s' bijgewerkt in '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:457
+#: blueprints/roosters.py:455
 #, python-format
 msgid "Moment '%(naam)s' verwijderd uit '%(rooster)s'."
 msgstr ""
 
-#: blueprints/roosters.py:495
+#: blueprints/roosters.py:494
 #, python-format
 msgid "'%(keuze)s' bestaat niet als rooster; overslaan voor %(dag)s."
 msgstr ""
 
-#: blueprints/roosters.py:516
+#: blueprints/roosters.py:515
 msgid "Standaardweek opgeslagen."
 msgstr ""
 
-#: blueprints/roosters.py:519
+#: blueprints/roosters.py:518
 #, python-format
 msgid ""
 "%(n)s datum(s) in de agenda stonden nog vast op het oude standaardrooster"
@@ -370,7 +370,7 @@ msgstr ""
 msgid "Terug naar overzicht"
 msgstr ""
 
-#: templates/agenda.html:2 templates/agenda.html:75 templates/base.html:84
+#: templates/agenda.html:2 templates/agenda.html:75 templates/base.html:86
 msgid "Agenda"
 msgstr ""
 
@@ -476,134 +476,134 @@ msgid ""
 "          standaardweek."
 msgstr ""
 
-#: templates/agenda.html:88 templates/agenda.html:167
+#: templates/agenda.html:88 templates/agenda.html:163
 msgid "Alles opslaan"
 msgstr ""
 
-#: templates/agenda.html:99 templates/agenda.html:105
+#: templates/agenda.html:97 templates/agenda.html:103
 msgid "Ma"
 msgstr ""
 
-#: templates/agenda.html:99 templates/agenda.html:106
+#: templates/agenda.html:97 templates/agenda.html:104
 msgid "Di"
 msgstr ""
 
-#: templates/agenda.html:99 templates/agenda.html:107
+#: templates/agenda.html:97 templates/agenda.html:105
 msgid "Wo"
 msgstr ""
 
-#: templates/agenda.html:99 templates/agenda.html:108
+#: templates/agenda.html:97 templates/agenda.html:106
 msgid "Do"
 msgstr ""
 
-#: templates/agenda.html:99 templates/agenda.html:109
+#: templates/agenda.html:97 templates/agenda.html:107
 msgid "Vr"
 msgstr ""
 
-#: templates/agenda.html:104
+#: templates/agenda.html:102
 msgid "Week"
 msgstr ""
 
-#: templates/agenda.html:110
+#: templates/agenda.html:108
 msgid "Bel uit"
 msgstr ""
 
-#: templates/agenda.html:128
+#: templates/agenda.html:124
 msgid "Wijkt af van de standaardweek"
 msgstr ""
 
-#: templates/agenda.html:137
+#: templates/agenda.html:133
 #, python-format
 msgid "%(rooster)s (standaardweek)"
 msgstr ""
 
-#: templates/agenda.html:139
+#: templates/agenda.html:135
 msgid "geen bel (standaardweek)"
 msgstr ""
 
-#: templates/agenda.html:156
+#: templates/agenda.html:152
 msgid "Uit"
 msgstr ""
 
-#: templates/base.html:33 templates/now.html:92
+#: templates/base.html:33 templates/now.html:93
 msgid "Schoolbel"
 msgstr ""
 
-#: templates/base.html:73
+#: templates/base.html:75
 msgid "IVKO Schoolbel"
 msgstr ""
 
-#: templates/base.html:87 templates/roosters.html:2 templates/roosters.html:7
-#: templates/roosters.html:258
+#: templates/base.html:89 templates/roosters.html:2 templates/roosters.html:7
+#: templates/roosters.html:264
 msgid "Roosters"
 msgstr ""
 
-#: templates/base.html:90 templates/standaardweek.html:2
+#: templates/base.html:92 templates/standaardweek.html:2
 #: templates/standaardweek.html:8
 msgid "Standaardweek"
 msgstr ""
 
-#: templates/base.html:93 templates/geluiden.html:2 templates/geluiden.html:7
+#: templates/base.html:95 templates/geluiden.html:2 templates/geluiden.html:7
 msgid "Geluiden"
 msgstr ""
 
-#: templates/base.html:96 templates/logs.html:2 templates/logs.html:8
+#: templates/base.html:98 templates/logs.html:2 templates/logs.html:8
 msgid "Logboek"
 msgstr ""
 
-#: templates/base.html:99 templates/settings.html:2 templates/settings.html:8
+#: templates/base.html:101 templates/settings.html:2 templates/settings.html:8
 msgid "Voorkeuren"
 msgstr ""
 
-#: templates/base.html:105 templates/gebruikers.html:2
+#: templates/base.html:107 templates/gebruikers.html:2
 #: templates/gebruikers.html:8
 msgid "Gebruikers"
 msgstr ""
 
-#: templates/base.html:114
+#: templates/base.html:119
 msgid "Daemon actief"
 msgstr ""
 
-#: templates/base.html:116
+#: templates/base.html:121
 msgid "Daemon: geen heartbeat"
 msgstr ""
 
-#: templates/base.html:118
+#: templates/base.html:123
 #, python-format
 msgid "Daemon: %(age)ss stil"
 msgstr ""
 
-#: templates/base.html:121
+#: templates/base.html:126
 #, python-format
 msgid "(laatste poll: %(t)s UTC)"
 msgstr ""
 
-#: templates/base.html:123
+#: templates/base.html:128
 msgid "Daemon"
 msgstr ""
 
-#: templates/base.html:133
+#: templates/base.html:137
 #, python-format
 msgid "Rol: %(r)s"
 msgstr ""
 
-#: templates/base.html:139
+#: templates/base.html:143
 msgid "Uitloggen"
 msgstr ""
 
-#: templates/base.html:170
+#: templates/base.html:174
 msgid "IVKO · Schoolbel"
 msgstr ""
 
-#: templates/base.html:189
+#: templates/base.html:193
 msgid "Weet je het zeker?"
 msgstr ""
 
-#: templates/base.html:193 templates/roosters.html:122
+#: templates/base.html:197 templates/roosters.html:126
 msgid "Annuleren"
 msgstr ""
 
-#: templates/base.html:196
+#: templates/base.html:200
 msgid "Bevestigen"
 msgstr ""
 
@@ -617,18 +617,18 @@ msgstr ""
 msgid "Bestaande gebruikers"
 msgstr ""
 
-#: templates/gebruikers.html:22 templates/gebruikers.html:137
-#: templates/login.html:29
+#: templates/gebruikers.html:22 templates/gebruikers.html:135
+#: templates/login.html:30
 msgid "Gebruikersnaam"
 msgstr ""
 
-#: templates/gebruikers.html:23 templates/gebruikers.html:57
-#: templates/gebruikers.html:166
+#: templates/gebruikers.html:23 templates/gebruikers.html:56
+#: templates/gebruikers.html:164
 msgid "Rol"
 msgstr ""
 
-#: templates/gebruikers.html:24 templates/gebruikers.html:71
-#: templates/gebruikers.html:178
+#: templates/gebruikers.html:24 templates/gebruikers.html:70
+#: templates/gebruikers.html:176
 msgid "Tabbladen"
 msgstr ""
 
@@ -644,70 +644,70 @@ msgstr ""
 msgid "alle"
 msgstr ""
 
-#: templates/gebruikers.html:50
+#: templates/gebruikers.html:49
 msgid "Bewerken"
 msgstr ""
 
-#: templates/gebruikers.html:61 templates/gebruikers.html:169
+#: templates/gebruikers.html:60 templates/gebruikers.html:167
 msgid "Gebruiker"
 msgstr ""
 
-#: templates/gebruikers.html:66 templates/gebruikers.html:173
+#: templates/gebruikers.html:65 templates/gebruikers.html:171
 msgid "Admin"
 msgstr ""
 
-#: templates/gebruikers.html:80
+#: templates/gebruikers.html:79
 msgid ""
 "Admins krijgen automatisch toegang tot alle tabbladen; deze vinkjes "
 "worden dan genegeerd."
 msgstr ""
 
-#: templates/gebruikers.html:84 templates/roosters.html:118
+#: templates/gebruikers.html:83 templates/roosters.html:122
 #: templates/settings.html:170 templates/standaardweek.html:48
 msgid "Opslaan"
 msgstr ""
 
-#: templates/gebruikers.html:92 templates/gebruikers.html:152
-#: templates/login.html:39
+#: templates/gebruikers.html:90 templates/gebruikers.html:150
+#: templates/login.html:40
 msgid "Wachtwoord"
 msgstr ""
 
-#: templates/gebruikers.html:98
+#: templates/gebruikers.html:96
 msgid "Nieuw wachtwoord"
 msgstr ""
 
-#: templates/gebruikers.html:102
+#: templates/gebruikers.html:100
 msgid "Reset"
 msgstr ""
 
-#: templates/gebruikers.html:113
+#: templates/gebruikers.html:111
 #, python-format
 msgid "Gebruiker %(u)s verwijderen?"
 msgstr ""
 
-#: templates/gebruikers.html:114 templates/gebruikers.html:118
+#: templates/gebruikers.html:112 templates/gebruikers.html:116
 #: templates/geluiden.html:56 templates/geluiden.html:61
-#: templates/roosters.html:160 templates/roosters.html:246
+#: templates/roosters.html:165 templates/roosters.html:252
 msgid "Verwijderen"
 msgstr ""
 
-#: templates/gebruikers.html:131
+#: templates/gebruikers.html:129
 msgid "Nieuwe gebruiker"
 msgstr ""
 
-#: templates/gebruikers.html:147
+#: templates/gebruikers.html:145
 msgid "Kleine letters, cijfers, _ en -. 2 tot 32 tekens."
 msgstr ""
 
-#: templates/gebruikers.html:161
+#: templates/gebruikers.html:159
 msgid "Minstens 8 tekens."
 msgstr ""
 
-#: templates/gebruikers.html:186
+#: templates/gebruikers.html:184
 msgid "Voor admins worden deze vinkjes genegeerd (admins krijgen altijd alles)."
 msgstr ""
 
-#: templates/gebruikers.html:192 templates/roosters.html:281
+#: templates/gebruikers.html:190 templates/roosters.html:287
 msgid "Aanmaken"
 msgstr ""
 
@@ -768,7 +768,7 @@ msgstr ""
 msgid "Uploaden"
 msgstr ""
 
-#: templates/login.html:2 templates/login.html:50
+#: templates/login.html:2 templates/login.html:51
 msgid "Inloggen"
 msgstr ""
 
@@ -776,7 +776,7 @@ msgstr ""
 msgid "Schoolbel — Inloggen"
 msgstr ""
 
-#: templates/login.html:56
+#: templates/login.html:57
 #, python-format
 msgid ""
 "Je gebruikersnaam is meestal <code class=\"sb-code-"
@@ -797,11 +797,11 @@ msgstr ""
 msgid "Datum/Tijd"
 msgstr ""
 
-#: templates/logs.html:23 templates/logs.html:93 templates/roosters.html:47
+#: templates/logs.html:23 templates/logs.html:93 templates/roosters.html:51
 msgid "Naam"
 msgstr ""
 
-#: templates/logs.html:24 templates/logs.html:95 templates/roosters.html:48
+#: templates/logs.html:24 templates/logs.html:95 templates/roosters.html:52
 msgid "Bestand"
 msgstr ""
 
@@ -837,7 +837,7 @@ msgstr ""
 msgid "Recente bel-events (daemon)"
 msgstr ""
 
-#: templates/logs.html:94 templates/roosters.html:46
+#: templates/logs.html:94 templates/roosters.html:50
 msgid "Tijd"
 msgstr ""
 
@@ -857,109 +857,109 @@ msgstr ""
 msgid "Schoolbel · Volgende bel"
 msgstr ""
 
-#: templates/now.html:84
+#: templates/now.html:85
 msgid "Laatste data-fetch faalde"
 msgstr ""
 
-#: templates/now.html:90
+#: templates/now.html:91
 msgid "Volgende bel"
 msgstr ""
 
-#: templates/now.html:91
+#: templates/now.html:92
 msgid "Geen bel meer vandaag."
 msgstr ""
 
-#: templates/now.html:93
+#: templates/now.html:94
 msgid "om"
 msgstr ""
 
-#: templates/roosters.html:32
+#: templates/roosters.html:35
 msgid "1 moment"
 msgstr ""
 
-#: templates/roosters.html:34
+#: templates/roosters.html:37
 #, python-format
 msgid "%(n)s momenten"
 msgstr ""
 
-#: templates/roosters.html:37 templates/roosters.html:180
+#: templates/roosters.html:40 templates/roosters.html:185
 msgid "Geen momenten"
 msgstr ""
 
-#: templates/roosters.html:49
+#: templates/roosters.html:53
 msgid "Waarschuwing"
 msgstr ""
 
-#: templates/roosters.html:83 templates/roosters.html:200
+#: templates/roosters.html:87 templates/roosters.html:206
 msgid "Naam (verplicht)"
 msgstr ""
 
-#: templates/roosters.html:92 templates/roosters.html:208
+#: templates/roosters.html:96 templates/roosters.html:214
 msgid "— Kies geluid —"
 msgstr ""
 
-#: templates/roosters.html:100 templates/roosters.html:220
+#: templates/roosters.html:104 templates/roosters.html:226
 msgid "Waarschuwing:"
 msgstr ""
 
-#: templates/roosters.html:108 templates/roosters.html:228
+#: templates/roosters.html:112 templates/roosters.html:234
 msgid "Minuten vóór de bel een waarschuwing afspelen (0 = uit)"
 msgstr ""
 
-#: templates/roosters.html:110 templates/roosters.html:229
+#: templates/roosters.html:114 templates/roosters.html:235
 msgid "min. eerder met"
 msgstr ""
 
-#: templates/roosters.html:112 templates/roosters.html:231
+#: templates/roosters.html:116 templates/roosters.html:237
 msgid "— geen waarschuwing —"
 msgstr ""
 
-#: templates/roosters.html:140
+#: templates/roosters.html:144
 #, python-format
 msgid "%(warn_min)s min eerder · %(warn_bestand)s"
 msgstr ""
 
-#: templates/roosters.html:154
+#: templates/roosters.html:159
 msgid "Bewerk dit moment"
 msgstr ""
 
-#: templates/roosters.html:159
+#: templates/roosters.html:164
 #, python-format
 msgid "Moment %(tijd)s (%(naam)s) verwijderen?"
 msgstr ""
 
-#: templates/roosters.html:169
+#: templates/roosters.html:174
 msgid "Verwijder dit moment"
 msgstr ""
 
-#: templates/roosters.html:237
+#: templates/roosters.html:243
 msgid "Moment toevoegen"
 msgstr ""
 
-#: templates/roosters.html:245
+#: templates/roosters.html:251
 #, python-format
 msgid ""
 "Rooster &quot;%(naam)s&quot; verwijderen? Dit verwijdert ook alle "
 "momenten in dit rooster."
 msgstr ""
 
-#: templates/roosters.html:249
+#: templates/roosters.html:255
 msgid "Rooster verwijderen"
 msgstr ""
 
-#: templates/roosters.html:259
+#: templates/roosters.html:265
 msgid "Er zijn nog geen roosters. Maak de eerste aan."
 msgstr ""
 
-#: templates/roosters.html:265
+#: templates/roosters.html:271
 msgid "Nieuw rooster"
 msgstr ""
 
-#: templates/roosters.html:272
+#: templates/roosters.html:278
 msgid "Naam nieuw rooster"
 msgstr ""
 
-#: templates/roosters.html:277
+#: templates/roosters.html:283
 msgid "Start als kopie van het eerste rooster"
 msgstr ""
 
@@ -1002,9 +1002,7 @@ msgid "Automatisch (volgt browser)"
 msgstr ""
 
 #: templates/settings.html:65
-msgid ""
-"Taal van de webinterface. Vertalingen worden in een latere update "
-"toegevoegd; voor nu blijft alle tekst Nederlands."
+msgid "Taal van de webinterface. 'Automatisch' volgt de taal van de browser."
 msgstr ""
 
 #: templates/settings.html:70

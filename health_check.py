@@ -7,7 +7,8 @@ It stops at the first problem with exit code 1.
 
 Settings, via environment variables:
 
-    SCHOOLBELL_BASE           address of the web app (default https://127.0.0.1:5000)
+    SCHOOLBELL_BASE           address of the web app (default https://127.0.0.1,
+                              which is nginx on this machine)
     SCHOOLBELL_WEB_USER       user name of an admin (default admin)
     SCHOOLBELL_WEB_PASS       that admin's password (required)
     SCHOOLBELL_HEALTH_UPLOAD  set to 1 to also test uploading a sound
@@ -24,7 +25,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from requests.auth import HTTPBasicAuth
 
 # === Config ===
-BASE_URL = os.getenv("SCHOOLBELL_BASE", "https://127.0.0.1:5000")
+BASE_URL = os.getenv("SCHOOLBELL_BASE", "https://127.0.0.1")
 VERIFY_TLS = False  # False for a self-made (self-signed) certificate; True for a real one
 ADMIN_USER = os.getenv("SCHOOLBELL_WEB_USER", "admin")
 ADMIN_PASS = os.getenv("SCHOOLBELL_WEB_PASS", None)  # plain password (the app only stores a hash)

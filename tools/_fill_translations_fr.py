@@ -271,8 +271,8 @@ TRANSLATIONS: dict[str, str] = {
     "Hoe vaak de daemon de planning controleert.": "Fréquence à laquelle le daemon vérifie le planning.",
     "Taal": "Langue",
     "Automatisch (volgt browser)": "Automatique (suit le navigateur)",
-    "Taal van de webinterface. Vertalingen worden in een latere update toegevoegd; voor nu blijft alle tekst Nederlands.":
-        "Langue de l'interface web. Les traductions seront ajoutées dans une mise à jour ultérieure ; pour l'instant tout le texte reste en néerlandais.",
+    "Taal van de webinterface. 'Automatisch' volgt de taal van de browser.":
+        "Langue de l'interface web. 'Automatique' suit la langue du navigateur.",
     "Thema": "Thème",
     "Licht": "Clair",
     "Donker": "Sombre",

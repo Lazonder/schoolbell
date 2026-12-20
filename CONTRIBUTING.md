@@ -14,9 +14,9 @@ This file covers two things people commonly want to do:
 
 ## Translations
 
-The user interface speaks Dutch and English today. Adding German,
-French, or anything else is a matter of editing a `.po` file —
-you don't have to write any Python or HTML.
+The user interface speaks Dutch, English, German and French today.
+Adding another language is mostly a matter of editing a `.po` file:
+you only have to touch two lines of code (see below).
 
 ### Source language
 
@@ -45,18 +45,18 @@ missing, you see the Dutch source — never an empty string or a key.
 ### Adding a new language
 
 Pick a language code — two letters, lowercase. ISO 639-1.
-Common ones: `de` (German), `fr` (French), `es` (Spanish),
-`it` (Italian).
+For example `es` (Spanish) or `it` (Italian). (`nl`, `en`, `de` and
+`fr` already exist.)
 
 ```bash
 # Generate a fresh template from the source code
-pybabel extract -F babel.cfg -o messages.pot .
+pybabel extract -F babel.cfg -o messages.pot --ignore-dirs="venv .* _* __pycache__ tests tools" .
 
 # Initialize the new language (run once per language)
-pybabel init -i messages.pot -d translations -l de
+pybabel init -i messages.pot -d translations -l es
 ```
 
-That creates `translations/de/LC_MESSAGES/messages.po`. Open it in
+That creates `translations/es/LC_MESSAGES/messages.po`. Open it in
 Poedit and translate each entry. Save.
 
 ```bash
@@ -64,7 +64,7 @@ Poedit and translate each entry. Save.
 pybabel compile -d translations
 ```
 
-Add `de` to `SUPPORTED_LOCALES` in `core/i18n.py`, and add an
+Add `es` to `SUPPORTED_LOCALES` in `core/i18n.py`, and add an
 `<option>` to the language select in `templates/settings.html`.
 
 Restart the Flask app (or hit reload in dev mode) and switch to the
@@ -76,7 +76,7 @@ When the source code changes, new strings appear and old ones may
 get edited or removed. To bring an existing translation up to date:
 
 ```bash
-pybabel extract -F babel.cfg -o messages.pot .
+pybabel extract -F babel.cfg -o messages.pot --ignore-dirs="venv .* _* __pycache__ tests tools" .
 pybabel update -i messages.pot -d translations -l de
 ```
 
@@ -85,6 +85,16 @@ ones as **fuzzy** (which means: "the source changed, double-check
 this translation"). Open the `.po` file, fix the fuzzy entries
 (remove the `, fuzzy` flag once you've checked them), translate any
 new ones, then `pybabel compile`.
+
+The `--ignore-dirs` part keeps the virtual environment, the tests and
+the helper scripts out of `messages.pot`.
+
+For English, German and French there is also a helper script per
+language: `tools/_fill_translations_en.py` (and `_de`, `_fr`) holds a
+list of translations and writes them into the `.po` file. After
+`pybabel update`, add the new texts to that list and run, for
+example, `python3 tools/_fill_translations_de.py`. It prints which
+texts still have no translation.
 
 ### Glossary of project-specific terms
 
@@ -142,7 +152,8 @@ checkouts on your own machine.)
 
 ### Run the dev server
 
-The Flask app needs three environment variables to start:
+Set a few environment variables, then start the Flask development
+server:
 
 ```bash
 export SCHOOLBELL_WEB_USER=admin
@@ -150,12 +161,19 @@ export SCHOOLBELL_WEB_PASS=devpassword
 export SCHOOLBELL_WEB_PWHASH="$(python3 -c \
   'from werkzeug.security import generate_password_hash; print(generate_password_hash("devpassword"))')"
 export SCHOOLBELL_SECRET=$(python3 -c 'import secrets; print(secrets.token_hex(32))')
-export SCHOOLBELL_DEBUG=1     # optional: enables template auto-reload
+export SCHOOLBELL_SECURE_COOKIES=0   # the dev server uses plain HTTP
+export SCHOOLBELL_DEBUG=1            # optional: enables template auto-reload
 
 flask --app webinterface run
 ```
 
 Visit <http://localhost:5000/> and log in with `admin` / `devpassword`.
+
+`SCHOOLBELL_WEB_USER` and `SCHOOLBELL_WEB_PWHASH` create the first
+admin in `data/users.json` (only when that file doesn't exist yet).
+Without `SCHOOLBELL_SECRET` the app makes a random key in
+`data/secret_key`. Settings go to `config.json` in the project folder
+(set `SCHOOLBELL_CONFIG` to use another file).
 
 The bell daemon (`schoolbelldaemon.py`) requires `pygame` plus a
 working audio device, so it's awkward to run on a Mac/Windows
@@ -165,11 +183,12 @@ heartbeat indicator just shows "down".
 ### Run the tests
 
 ```bash
-SCHOOLBELL_WEB_USER=admin SCHOOLBELL_WEB_PASS=test \
-  SCHOOLBELL_WEB_PWHASH='pbkdf2:sha256:600000$x$0' \
-  SCHOOLBELL_SECRET=test \
-  python3 -m pytest tests/
+python3 -m pytest tests/
 ```
+
+No environment variables needed: `tests/conftest.py` sets them, and
+every test works in its own temporary folders, so the tests never
+touch your real data or `config.json`.
 
 ### Pre-commit hook
 

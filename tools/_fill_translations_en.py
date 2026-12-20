@@ -1,6 +1,6 @@
 """Fill translations/en/LC_MESSAGES/messages.po with English translations.
 
-Run after `pybabel extract -F babel.cfg -o messages.pot .` and
+Run after `pybabel extract` (see CONTRIBUTING.md for the full command) and
 `pybabel update -i messages.pot -d translations -l en`. This script
 walks the catalog, looks up each Dutch msgid in the TRANSLATIONS
 dict below, and writes the matching English msgstr.
@@ -268,8 +268,8 @@ TRANSLATIONS: dict[str, str] = {
     "Hoe vaak de daemon de planning controleert.": "How often the daemon checks the schedule.",
     "Taal": "Language",
     "Automatisch (volgt browser)": "Automatic (follow browser)",
-    "Taal van de webinterface. Vertalingen worden in een latere update toegevoegd; voor nu blijft alle tekst Nederlands.":
-        "Language of the web interface. Translations will be added in a later update; for now all text stays in Dutch.",
+    "Taal van de webinterface. 'Automatisch' volgt de taal van de browser.":
+        "Language of the web interface. 'Automatic' follows the language of the browser.",
     "Thema": "Theme",
     "Licht": "Light",
     "Donker": "Dark",

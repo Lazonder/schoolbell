@@ -8,6 +8,35 @@ Dit document beschrijft het *wat* en *waarom* per stap, met kleine
 code-snippets ter illustratie. De daadwerkelijke implementatie volgt in
 aparte sessies, stap voor stap.
 
+> **Status (december 2026): uitgevoerd.** Dit is het oorspronkelijke
+> plan van mei 2026; het staat er nog om te laten zien waarom het zo
+> gebouwd is. Hoe het nu werkt staat in
+> [admin-guide.md → User management](admin-guide.md#user-management).
+> Waar de uitvoering afwijkt van dit plan:
+>
+> - **Rechten gelden meteen** (§3.2 en §9): rol en tabs worden bij
+>   elke request opnieuw uit `users.json` gelezen, dus een wijziging
+>   telt meteen en een verwijderde gebruiker is direct uitgelogd. De
+>   melding "wijziging actief na volgende login" bestaat dus niet.
+> - **Namen** (§3.3): de decorator voor admin-pagina's heet
+>   `admin_page_required` (niet `admin_required`). Bij een 403 roepen
+>   `tab_required` en `admin_page_required` `abort(403)` aan; de
+>   eigen 403-pagina komt van een errorhandler in `webinterface.py`.
+>   `verify_password` geeft `True`/`False` terug, niet de gebruikersnaam.
+> - **Noodingang** (§6 en §9): de admin uit de env-vars wordt alleen
+>   aangemaakt als `users.json` leeg is of ontbreekt. Ben je als
+>   enige admin je wachtwoord kwijt, dan haal je `users.json` weg en
+>   herstart je de webservice; zie *Locked out?* in de admin-guide.
+>   Voor de daemon blijft de env-var-admin uit `web.env` altijd als
+>   fallback werken.
+> - **Inlogpogingen beperkt** (§9): er is toch een beperking gekomen:
+>   na 10 mislukte pogingen vanaf hetzelfde IP-adres binnen 15 minuten
+>   wordt dat adres tijdelijk geweigerd. Mislukte pogingen worden niet
+>   in het Logboek geschreven.
+> - **Tests** (§7): de nieuwe tests heten `test_users.py`,
+>   `test_tab_required.py`, `test_gebruikers.py` en
+>   `test_auth_multiuser.py`.
+
 ---
 
 ## 1. Uitgangspunten

@@ -213,7 +213,7 @@ EOF
   echo "    User:        ${ADMIN_USER}"
   echo "    Password:    ${ADMIN_PASS}"
   echo ""
-  echo "  Change by editing ${WEB_ENV} and ${DAEMON_ENV}."
+  echo "  Change it later on the Gebruikers page (see docs/admin-guide.md)."
   echo "=============================================================="
   echo ""
 elif [[ -f "${WEB_ENV}" && -f "${DAEMON_ENV}" ]]; then

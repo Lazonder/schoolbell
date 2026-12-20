@@ -8,8 +8,8 @@ de aanbevolen route:
     sudo ./install.sh
 
 De bestanden in deze map zijn naslagexemplaren voor wie handmatig
-installeert of wil zien wat install.sh neerzet. De unit-bestanden
-bevatten placeholders die je dan zelf moet invullen:
+installeert of wil zien wat install.sh neerzet. De unit-bestanden en
+de logrotate-regel bevatten placeholders die je dan zelf moet invullen:
 
 - `<gebruiker>`           → de accountnaam waaronder de app draait
 - `/pad/naar/schoolbell`  → waar de repo staat (install.sh gaat uit

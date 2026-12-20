@@ -34,9 +34,11 @@ wrong moment? One click on *Stop playback* (on the Sounds page)
 silences everything right away — test sounds and a scheduled bell
 that is still playing alike.
 
-**Holidays**: the web page can fetch the official Dutch school
-holidays from rijksoverheid.nl with one click. The weeks that fall
-inside a holiday are then automatically silenced.
+**Holidays**: the bell fetches the official Dutch school holidays
+from rijksoverheid.nl by itself, about once a month (or right away
+with *Refresh from rijksoverheid.nl* on the calendar page). One click
+on *Import holidays* then switches the bell off in every week that
+falls inside a holiday, for the region you chose in *Settings*.
 
 **Public countdown**: visit `https://<pi-ip>/now` from any browser
 in the school. You'll see a big "Next bell: Lunch break / 3:42"
@@ -61,7 +63,7 @@ Your browser
 Nginx (a web server) on port 443
    ↓ (port 80 redirects to 443 automatically)
 The Schoolbell web app (Flask)
-   ↓ tells the daemon what to ring
+   ↑ the daemon asks it every few seconds what to ring
 Schoolbell daemon → speaker
 ```
 
@@ -95,7 +97,9 @@ sudo ./install.sh
 
 The script does everything: installs Python, sets up the web server,
 creates a random admin password, and starts the bell daemon. It
-prints the password **once** in a box at the end — write it down.
+prints the password **once**, in a box about halfway through its
+output (step 4b) — write it down. The script keeps printing after
+that, so scroll back up if you missed it.
 
 When it's done, open a browser to `https://<your-pi's-ip>/`
 (or `https://schoolbell.local/`). The first visit per device will
@@ -176,7 +180,7 @@ warranty.
 
 [Flask](https://flask.palletsprojects.com/) ·
 [Flask-Babel](https://python-babel.github.io/flask-babel/) ·
-[pygame](https://www.pygame.org/) ·
+[pygame-ce](https://pyga.me/) ·
 [gunicorn](https://gunicorn.org/) ·
 [nginx](https://nginx.org/) ·
 [Raspberry Pi OS](https://www.raspberrypi.com/software/)

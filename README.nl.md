@@ -34,9 +34,11 @@ door de intercom? Eén klik op *Stop afspelen* (op de Geluiden-pagina)
 maakt alles direct stil — testgeluiden én een geplande bel die nog
 bezig is.
 
-**Vakanties**: de webpagina kan met één klik de officiële Nederlandse
-schoolvakanties ophalen van rijksoverheid.nl. De weken die binnen een
-vakantie vallen worden dan automatisch op stil gezet.
+**Vakanties**: de bel haalt de officiële Nederlandse schoolvakanties
+zelf op van rijksoverheid.nl, ongeveer eens per maand (of meteen, met
+*Verversen van rijksoverheid.nl* op de agendapagina). Met één klik op
+*Vakanties importeren* gaat de bel daarna uit in elke week die binnen
+een vakantie valt, voor de regio die je in *Voorkeuren* kiest.
 
 **Publieke aftelling**: bezoek `https://<pi-ip>/now` vanuit elke
 browser op school. Je ziet dan een grote weergave "Volgende bel:
@@ -61,7 +63,7 @@ Jouw browser
 Nginx (een webserver) op poort 443
    ↓ (poort 80 stuurt automatisch door naar 443)
 De Schoolbel-webapp (Flask)
-   ↓ vertelt de daemon wat te bellen
+   ↑ de daemon vraagt elke paar seconden wat er moet bellen
 Schoolbel-daemon → speaker
 ```
 
@@ -96,8 +98,9 @@ sudo ./install.sh
 
 Het script doet alles: installeert Python, zet de webserver op,
 maakt een willekeurig admin-wachtwoord aan, en start de bel-daemon.
-Het laat het wachtwoord **één keer** in een kader zien aan het
-einde — schrijf het op.
+Het laat het wachtwoord **één keer** zien, in een kader ongeveer
+halverwege de uitvoer (stap 4b) — schrijf het op. Daarna loopt de
+uitvoer nog even door, dus scroll terug als je het gemist hebt.
 
 Als het klaar is, open je een browser op
 `https://<ip-van-je-pi>/` (of `https://schoolbell.local/`). De
@@ -182,7 +185,7 @@ Er is geen garantie.
 
 [Flask](https://flask.palletsprojects.com/) ·
 [Flask-Babel](https://python-babel.github.io/flask-babel/) ·
-[pygame](https://www.pygame.org/) ·
+[pygame-ce](https://pyga.me/) ·
 [gunicorn](https://gunicorn.org/) ·
 [nginx](https://nginx.org/) ·
 [Raspberry Pi OS](https://www.raspberrypi.com/software/)

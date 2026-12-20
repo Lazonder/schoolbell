@@ -24,14 +24,14 @@ schoolbell-daemon (systemd)
 | ----------------------- | --------------------------------------------------------------------- |
 | `webinterface.py`       | Flask application entry point + framework-level wiring                |
 | `blueprints/`           | All HTTP routes, grouped by topic (auth, agenda, roosters, …)         |
-| `core/`                 | Pure helpers (date math, audio metadata, auth checks)                 |
+| `core/`                 | Helpers: dates, sound files, login checks, the user list              |
 | `schoolbelldaemon.py`   | Background process that plays bell sounds at scheduled times          |
 | `settings_store.py`     | Reads and writes the JSON settings file with file locking             |
 | `vakanties_fetcher.py`  | Scrapes Dutch school holidays from rijksoverheid.nl                   |
 | `health_check.py`       | Test script for periodic functional checks                            |
 | `templates/`            | Jinja2 HTML templates                                                 |
 | `static/geluiden/`      | Storage for mp3 / wav / ogg sound files                               |
-| `data/`                 | Runtime JSON: schedules, calendar, logs, holidays, daemon heartbeat   |
+| `data/`                 | Runtime JSON: schedules, calendar, users, logs, holidays, heartbeat   |
 | `translations/`         | Per-language `.po` (source) and `.mo` (compiled) translation catalogs |
 
 ---
@@ -53,7 +53,9 @@ the repo at `~/schoolbell` of that account. Installing for a
 different account: `sudo SCHOOLBELL_USER=<name> ./install.sh`.
 
 > **First run only:** the script generates a random admin password
-> and prints it **once** in a boxed output block. Write it down.
+> and prints it **once** in a boxed output block, about halfway
+> through the output (step 4b). The script keeps printing after
+> that, so scroll back if you missed it. Write it down.
 > Lost it? See [Credentials & password](#credentials--password).
 
 After completion:
@@ -70,6 +72,8 @@ warning — see [HTTPS](#https) below for what to do and why.
 ### What `install.sh` does
 
 * installs system packages (`nginx`, audio, Python)
+* sets the system time zone to `Europe/Amsterdam` (use
+  `sudo SCHOOLBELL_TZ=<zone> ./install.sh` for another one)
 * creates a Python virtual environment under the project
 * installs Python dependencies (`requirements.txt`)
 * compiles translation catalogs (`pybabel compile`) so the UI can
@@ -86,30 +90,60 @@ warning — see [HTTPS](#https) below for what to do and why.
   the `audio` group, enables *linger* for it (so its PipeWire starts
   at boot) and sets `XDG_RUNTIME_DIR` in both units so the services
   can find that PipeWire
+* generates a self-signed HTTPS certificate in
+  `/etc/schoolbell/certs/` (only if none exists yet; see [HTTPS](#https))
 * configures:
-  * Nginx as a reverse proxy (port 80 → Gunicorn on 5000)
+  * Nginx as a reverse proxy: HTTPS on port 443 → Gunicorn on
+    `127.0.0.1:5000`; port 80 only redirects to 443
   * `logrotate` for `data/events.jsonl`
+* checks whether the machine is a laptop and, if so, prints what to
+  do so it never goes to sleep
 
 The script is **safe to re-run**: existing env files are not
 overwritten, and both services are restarted at the end so any
 new code or config takes effect.
 
-### Example `/etc/schoolbell/config.json`
+### `/etc/schoolbell/config.json`
+
+`install.sh` creates this file with only the first four settings
+below. The first time someone saves the *Voorkeuren* page, the app
+writes all settings, with these defaults:
 
 ```json
 {
   "volume_percent": 70,
   "max_file_size_mb": 15,
   "poll_interval_sec": 2,
-  "allowed_extensions": [".mp3", ".wav", ".ogg"],
   "taal": "nl",
   "theme_mode": "light",
-  "huisstijl": "standaard"
+  "huisstijl": "standaard",
+  "theme_custom_bg": "#ffffff",
+  "theme_custom_table": "#f7f7f9",
+  "theme_custom_nav": "#5b62ff",
+  "vakantieregio": "Noord",
+  "vakanties_scrape_enabled": true,
+  "lan_toegang": true,
+  "allowed_extensions": [".mp3", ".wav", ".ogg"]
 }
 ```
 
-Older config files without `taal`, `theme_mode` or `huisstijl` keep
-working — `Settings.load()` filters unknown keys and merges defaults.
+| Key                         | Meaning                                                                 |
+| --------------------------- | ----------------------------------------------------------------------- |
+| `volume_percent`            | Bell volume, 0..100                                                     |
+| `max_file_size_mb`          | Largest sound file you can upload, 1..1024 MB                           |
+| `poll_interval_sec`         | How often the daemon asks the web app for the schedule, 1..60 s         |
+| `taal`                      | Language: `nl`, `en`, `de`, `fr`, or `auto` (follow the browser)        |
+| `theme_mode`                | `light`, `dark`, or `auto` (follow the computer's setting)              |
+| `huisstijl`                 | `standaard`, or `aangepast` to use the three `theme_custom_*` colours   |
+| `theme_custom_*`            | Own colours for background, cards/tables and menu bar (`#rrggbb`)       |
+| `vakantieregio`             | Holiday region for *Vakanties importeren*: `Noord`, `Midden` or `Zuid`  |
+| `vakanties_scrape_enabled`  | Fetch holidays from rijksoverheid.nl (see [School holidays](#school-holidays)) |
+| `lan_toegang`               | Reachable from other computers on the network (see [Security](#security)) |
+| `allowed_extensions`        | File types you can upload                                               |
+
+Older config files with fewer keys keep working, and keys that no
+longer exist are ignored: `Settings.load()` skips unknown keys and
+fills in defaults for missing ones.
 
 ---
 
@@ -192,38 +226,54 @@ On the first `install.sh` run, two env files are created. Both have
   * `SCHOOLBELL_WEB_PASS` — the password in plaintext (the daemon
     needs to log in to the web API; a hash is not enough there)
 
-Since the multi-user feature landed, these env values are mainly a
-**seed** for the user store: on first start, the values are
-copied into `data/users.json` and from then on that file is the
-source of truth (see [User management](#user-management)). Editing
-`web.env` after the seed has run no longer affects login — change
-the admin password through the UI instead. The daemon still reads
-`daemon.env` on every poll for its HTTP Basic Auth header.
+Since the multi-user feature landed, these env values have two
+jobs:
+
+* **Seed for the user store.** On the first start, the user name and
+  hash from `web.env` are copied into `data/users.json`. From then on
+  that file decides who can log in on the website (see
+  [User management](#user-management)). Editing `web.env` later does
+  not change the website login.
+* **The daemon's login.** The daemon reads `daemon.env` when it
+  starts, and sends that user name and password with every request
+  (HTTP Basic Auth). The web app accepts them when they match an
+  admin in `users.json`, **or** the user name and hash in `web.env`
+  (an emergency fallback). So the daemon keeps working after you
+  change the admin password on the website.
 
 ### Forgot the password?
 
-The password is shown only once in install output. Recover it on the
-Pi:
+If you never changed the install password, it is still in
+`daemon.env`:
 
 ```bash
 sudo cat /etc/schoolbell/daemon.env
 ```
 
+If you changed it on the website and forgot the new one, another
+admin can set a new password on the *Gebruikers* page. If there is no
+other admin, see [Locked out?](#locked-out-recovery).
+
 ### Change the password
 
-Generate a new hash:
+Log in as an admin, open *Gebruikers*, and set a new password for the
+account. It works immediately; no restart needed. The daemon keeps
+working, because of the fallback described above.
+
+Only if you also want to change the password the daemon uses:
+generate a new hash,
 
 ```bash
 ~/schoolbell/venv/bin/python -c \
   'from werkzeug.security import generate_password_hash; print(generate_password_hash("new-password"))'
 ```
 
-Then update both files:
+then update both files:
 
 * `web.env` → paste the hash into `SCHOOLBELL_WEB_PWHASH`
-* `daemon.env` → paste the plaintext password into `SCHOOLBELL_WEB_PASS`
+* `daemon.env` → paste the plain password into `SCHOOLBELL_WEB_PASS`
 
-Restart the services:
+and restart the services:
 
 ```bash
 sudo systemctl restart schoolbell-web.service schoolbell-daemon.service
@@ -307,10 +357,12 @@ accepts any **admin** account in `users.json`. A regular user with
 the `roosters` tab cannot impersonate the daemon — that's by
 design, the daemon conceptually belongs to the admin role.
 
-`SCHOOLBELL_WEB_USER` / `SCHOOLBELL_WEB_PWHASH` /
-`SCHOOLBELL_WEB_PASS` in `/etc/schoolbell/daemon.env` remain the
-daemon's source of credentials. As long as the same username +
-hash combo exists as an admin in `users.json`, everything works.
+The daemon itself logs in with `SCHOOLBELL_WEB_USER` and
+`SCHOOLBELL_WEB_PASS` from `/etc/schoolbell/daemon.env`. That works
+when the user name and password match an admin in `users.json`, or
+when they match `SCHOOLBELL_WEB_USER` and `SCHOOLBELL_WEB_PWHASH` in
+`/etc/schoolbell/web.env` (the emergency fallback). See
+[Credentials & password](#credentials--password).
 
 ### Locked out? (recovery)
 
@@ -356,6 +408,34 @@ standaardweek did not show up in the agenda. After updating, open the
 agenda: dates still fixed to an old rooster are marked; use *Alle
 afwijkingen wissen* (and re-enter any real exceptions) to clear them.
 
+## School holidays
+
+The holiday data lives in `data/vakanties.json`: the holidays of the
+current school year and the next four, for the regions Noord, Midden
+and Zuid, from rijksoverheid.nl.
+
+* **Automatic refresh.** The daemon fetches the data again when the
+  last successful refresh is 30 or more days ago. After a failed
+  attempt it waits at least an hour before trying again. The state
+  (last attempt, last success, last error) is kept in
+  `data/vakanties_fetch_state.json` and shown on the *Voorkeuren*
+  page.
+* **Refresh by hand.** *Verversen van rijksoverheid.nl* on the agenda
+  page does the same right away.
+* **Using the data.** *Vakanties importeren* on the agenda page marks
+  every week that falls in a holiday as *Bel uit*, for the region set
+  in *Voorkeuren* (`vakantieregio`). It only adds weeks; it never
+  switches a week back on.
+* **Switching it off.** Untick *Schoolvakanties van rijksoverheid.nl
+  ophalen* in *Voorkeuren* (`vakanties_scrape_enabled`): the daemon
+  stops refreshing, the holiday buttons on the agenda page disappear,
+  and `data/vakanties.json` is left alone. Useful outside the
+  Netherlands, or if you keep that file up to date by hand.
+
+If a refresh fails or the page layout of rijksoverheid.nl changes,
+the existing file is kept: a year that fails keeps its last good
+data.
+
 ## Security
 
 * Nginx runs **HTTPS** on port 443 with a self-signed certificate
@@ -363,6 +443,17 @@ afwijkingen wissen* (and re-enter any real exceptions) to clear them.
   [HTTPS](#https) for certificate details. Even with HTTPS, treat
   Schoolbell as a LAN-only service unless you explicitly opt in to
   public exposure.
+* **Access from the network.** *Bereikbaar via LAN/WiFi* in
+  *Voorkeuren* (`lan_toegang`) decides whether other computers on the
+  network may use the website. When it is off, only the machine
+  itself (and the daemon) gets in; everyone else gets error 403. You
+  can only switch it off from the machine itself, so you can't lock
+  yourself out. The network port stays open: the app refuses the
+  visitor, Nginx still accepts the connection.
+* **Login attempts are limited.** After 10 failed logins from the
+  same IP address within 15 minutes, that address is refused until
+  the oldest attempts are 15 minutes old. A successful login resets
+  the count.
 * Session-based login with CSRF protection. Per-tab access control
   via `@tab_required` decorators; user-management page guarded by
   `@admin_page_required`. See [User management](#user-management).
@@ -371,7 +462,8 @@ afwijkingen wissen* (and re-enter any real exceptions) to clear them.
 * Admin password is randomly generated on install and stored as a
   werkzeug-scrypt hash. Multi-user accounts use the same hash
   algorithm.
-* Session secret is randomly generated on install (64 hex bytes).
+* Session secret is randomly generated on install (64 hex
+  characters, i.e. 32 random bytes).
 * Upload size limit and extension whitelist are configured in
   `config.json`.
 
@@ -577,7 +669,14 @@ sudo systemctl restart schoolbell-daemon.service
 
 ### Bell events
 
-* File: `data/events.jsonl`
+* File: `data/events.jsonl` (one JSON line per event; the *Logboek*
+  page shows the newest ones)
+
+### Log rotation
+
+`install.sh` sets up `logrotate` for `data/events.jsonl`: the file is
+rotated daily, the last 14 days are kept, and older copies are
+compressed (`.gz`). So the log can't grow without limit.
 
 ### Bell doesn't ring after a reboot, test button works
 
@@ -602,13 +701,6 @@ all bells missed during sleep would ring at once when the computer
 wakes up. If you see `missed`, make sure the machine never suspends
 (laptop: see the laptop check at the end of `install.sh`).
 
-`logrotate` is configured for:
-
-* periodic rotation
-* compression (`.gz`)
-* retention of older logs
-* unbounded growth prevention
-
 ---
 
 ## Monitoring
@@ -620,8 +712,10 @@ uptime monitoring (e.g. Uptime Kuma, a cron with `curl`, or a Pi
 status board).
 
 ```bash
-curl http://<pi-ip>/healthz
+curl -k https://<pi-ip>/healthz
 ```
+
+(`-k` tells curl to accept the self-signed certificate.)
 
 Response:
 
@@ -634,8 +728,8 @@ monitoring tool can alert on a specific one:
 * `data_dir_writable` — can the web interface write to `data/`
 * `audio_dir_readable` — is `static/geluiden/` readable
 * `settings_loadable` — does `Settings.load()` succeed
-* `daemon_alive` — has the daemon written a heartbeat within
-  ~2× the poll interval
+* `daemon_alive` — has the daemon written a heartbeat recently: within
+  3× the poll interval, and at least within 10 seconds
 
 ### `health_check.py`
 
@@ -645,10 +739,11 @@ credentials.
 
 ```bash
 source venv/bin/activate
-# Via Nginx (port 80), plain HTTP while HTTPS is not yet enabled.
-export SCHOOLBELL_BASE="http://127.0.0.1"
+# Via Nginx over HTTPS (this is also the default).
+export SCHOOLBELL_BASE="https://127.0.0.1"
 export SCHOOLBELL_WEB_USER="admin"
-# See /etc/schoolbell/daemon.env for the generated password.
+# The website password of that admin. If it was never changed on the
+# website, it is the install password from /etc/schoolbell/daemon.env.
 export SCHOOLBELL_WEB_PASS="your-password"
 python health_check.py
 ```
@@ -670,7 +765,9 @@ The check verifies:
 
 ## Maintenance
 
-* **Backup**: `data/` and `/etc/schoolbell/config.json`
+* **Backup**: `data/` (schedules, calendar, users, log),
+  `static/geluiden/` (the sound files) and `/etc/schoolbell/`
+  (settings, env files with the passwords, and the certificate)
 * **Sound test**: upload a short mp3 and use the ▶ button in the UI
 * **Debugging**: check `journalctl` and `events.jsonl`
 
@@ -682,11 +779,12 @@ The check verifies:
 
 ```bash
 pip install -r requirements-dev.txt
-SCHOOLBELL_WEB_USER=admin SCHOOLBELL_WEB_PASS=test \
-  SCHOOLBELL_WEB_PWHASH='pbkdf2:sha256:600000$x$0' \
-  SCHOOLBELL_SECRET=test \
-  python3 -m pytest tests/
+python3 -m pytest tests/
 ```
+
+`tests/conftest.py` sets the environment variables the app needs, and
+every test works in its own temporary folders, so the tests never
+touch your real data or `config.json`.
 
 ### Pre-commit hook
 
